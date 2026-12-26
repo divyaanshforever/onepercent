@@ -126,6 +126,47 @@ test("migration rollback, isolation, consent, summaries, invitations and birthda
     await assert.rejects(() =>
       call("register", { dob: "1991-01-01", zone: "UTC" }),
     );
+    const today = await one("select (now() at time zone 'UTC')::date::text");
+    const entry = { version: "DRI-2023.v1", targets: [2686, 90, 379, 90, 38] };
+    const history = { [today + "T12:00:00Z"]: entry };
+    const saveTargets = (coachHistory) =>
+      pg.query(
+        "update journals set body=$1,revision=revision+1 returning revision",
+        [
+          JSON.stringify({
+            nutrition: { eligible: true },
+            goals: [{ since: today, targets: entry.targets }],
+            coachHistory,
+          }),
+        ],
+      );
+    await assert.rejects(() => saveTargets(history), /Tracking only/);
+    await pg.exec(
+      `reset role;update op_private.profiles set stage=1 where id='${a}'`,
+    );
+    await user(a);
+    assert.equal((await call("info")).stage, 0);
+    const beta = { nutritionBeta: 1 };
+    assert.equal((await call("info", beta)).stage, 1);
+    assert.equal(await call("ai", { ...beta, kind: "week" }), false);
+    for (const age of [19, 101, 20]) {
+      await pg.exec(
+        `reset role;update op_private.profiles set dob=current_date-interval '${age} years' where id='${a}'`,
+      );
+      await user(a);
+      assert.equal((await call("info", beta)).stage, age === 20 ? 1 : 0);
+      if (age !== 20)
+        await assert.rejects(() => saveTargets(history), /Tracking only/);
+    }
+    assert.equal((await saveTargets(history)).rows[0].revision, 5);
+    await assert.rejects(
+      () => saveTargets({ ...history, [today]: entry }),
+      /Review unavailable/,
+    );
+    await pg.exec(
+      `reset role;update op_private.profiles set stage=0 where id='${a}'`,
+    );
+    await user(a);
     await pg.exec(
       "reset role;update op_private.profiles set family=true where id='" +
         a +
@@ -215,4 +256,158 @@ test("migration rollback, isolation, consent, summaries, invitations and birthda
   } finally {
     await pg.close();
   }
+});
+
+// Health Canada EER tables, in hundredths. Keep growth separate and use
+// integer arithmetic so the reference does not share production rounding.
+test("Stage 1 maintenance matches independent DRI reference arithmetic", () => {
+  const rows = [
+    [-44751, 368, 1301, 1315, 2000],
+    [1912, 368, 862, 2028, 2000],
+    [-38819, 368, 1266, 2046, 2000],
+    [-67175, 368, 1538, 2325, 2000],
+    [5559, -2225, 843, 1707, 2000],
+    [-29754, -2225, 1277, 1473, 2000],
+    [-18955, -2225, 1174, 1834, 2000],
+    [-70959, -2225, 1822, 1425, 2000],
+    [75307, -1083, 650, 1410],
+    [58147, -1083, 830, 1494],
+    [100482, -1083, 652, 1591],
+    [-51788, -1083, 1561, 1911],
+    [58490, -701, 572, 1171],
+    [57577, -701, 660, 1214],
+    [71025, -701, 654, 1234],
+    [51183, -701, 907, 1256],
+  ];
+  for (const [i, [offset, years, cm, kg100, growth = 0]] of rows.entries()) {
+    const sex = i % 8 < 4 ? "M" : "F",
+      activity = i % 4;
+    for (const age of i < 8 ? [18] : [19, 20, 25, 50, 51, 70, 100])
+      for (const h of [150, 160, 170, 181, 190])
+        for (const w of [50, 56, 65, 73, 82, 100]) {
+          const expected = Math.floor(
+            (offset + years * age + cm * h + kg100 * w + growth + 50) / 100,
+          );
+          assert.equal(
+            maintenance(age, { sex, activity, eligible: true }, w, h),
+            expected,
+            JSON.stringify({ age, sex, activity, w, h, expected }),
+          );
+        }
+  }
+});
+test("Stage 1 rejects incomplete profiles and unsupported goals", () => {
+  const p = { eligible: true, sex: "M", activity: 1, pace: "gradual" };
+  for (const patch of [
+    { sex: undefined },
+    { sex: "X" },
+    { eligible: "false" },
+    { activity: "1" },
+    { activity: 4 },
+    { pace: "invalid" },
+  ]) {
+    assert.equal(
+      estimate(25, { ...p, ...patch }, 65, 160, "Build muscle"),
+      undefined,
+    );
+  }
+  assert.equal(estimate(25, p, 65, 160, "unknown"), undefined);
+  for (const [w, h] of [
+    [null, 160],
+    [65, undefined],
+    ["65", 160],
+    [65, "160"],
+    [42, 170],
+    [103, 160],
+    [32, 119],
+    [120, 231],
+  ])
+    assert.equal(estimate(25, p, w, h, "Gain weight"), undefined);
+});
+test("Stage 1 examples and unit conversion preserve target order", () => {
+  const p = { eligible: true, activity: 1, pace: "gradual" };
+  for (const [sex, w, h, goal, base, targets] of [
+    ["M", 56, 170, "Build muscle", 2558, [2686, 90, 379, 90, 38]],
+    ["F", 65, 160, "Lean down", 2246, [2134, 78, 296, 71, 25]],
+  ]) {
+    for (const weight of [w, kg(w / 0.45359237, "lb")]) {
+      const result = estimate(25, { ...p, sex }, weight, h, goal);
+      assert.equal(result.base, base);
+      assert.deepEqual(result.targets, targets);
+    }
+  }
+});
+test("Stage 1 macro budgets, age bands, calorie bounds and goal adjustments", () => {
+  let accepted = 0;
+  for (const age of [17, 18, 19, 20, 25, 50, 51, 70, 100, 101])
+    for (const sex of ["M", "F"])
+      for (const activity of [0, 1, 2, 3])
+        for (const pace of ["gradual", "moderate"])
+          for (const h of [120, 150, 160, 170, 190, 230])
+            for (const w of [40, 56, 65, 72, 88, 110, 135, 170])
+              for (const [kind, dir] of [
+                ["Lean down", -1],
+                ["Build muscle", 1],
+                ["Gain weight", 1],
+                ["Maintain weight", 0],
+              ]) {
+                const p = { age, sex, activity, pace, eligible: true };
+                const result = estimate(age, p, w, h, kind);
+                const base = maintenance(age, p, w, h);
+                const bmiIndex = (w * 10000) / (h * h);
+                const kcal = Math.round(
+                  base +
+                    (age < 20
+                      ? 0
+                      : dir *
+                        Math.min(300, base / (pace === "moderate" ? 10 : 20))),
+                );
+                const valid =
+                  age >= 20 &&
+                  age <= 100 &&
+                  bmiIndex >= (dir === -1 ? 25 : 18.5) &&
+                  bmiIndex < 40 &&
+                  base >= 1500 &&
+                  base <= 4500 &&
+                  kcal >= 1500 &&
+                  kcal <= 4500 &&
+                  Math.floor((kcal * 6) / 100) >= w * (age === 18 ? 0.85 : 0.8);
+                assert.equal(
+                  !!result,
+                  valid,
+                  JSON.stringify({
+                    age,
+                    sex,
+                    activity,
+                    pace,
+                    h,
+                    w,
+                    kind,
+                    base,
+                    kcal,
+                  }),
+                );
+                if (!result) continue;
+                accepted++;
+                const [k, pr, c, f, fiber] = result.targets;
+                assert.equal(k, kcal);
+                assert.ok(pr * 100 >= k * 3 && pr * 100 <= k * 6);
+                assert.ok(pr >= w * (age === 18 ? 0.85 : 0.8));
+                assert.ok(c * 400 >= k * 45 && c * 400 <= k * 65);
+                assert.equal(f, Math.round(k / 30));
+                assert.ok(Math.abs(k - pr * 4 - c * 4 - f * 9) <= 2);
+                assert.equal(
+                  fiber,
+                  sex === "M"
+                    ? age <= 50
+                      ? 38
+                      : 30
+                    : age === 18
+                      ? 26
+                      : age <= 50
+                        ? 25
+                        : 21,
+                );
+              }
+  assert.equal(accepted, 7163);
 });

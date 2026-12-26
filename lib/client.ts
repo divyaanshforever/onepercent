@@ -107,7 +107,10 @@ export async function profileCall(
   args: Record<string, unknown> = {},
 ) {
   if (!db) throw Error("Sign in to use family profiles.");
-  const { data, error } = await db.rpc("op_profile", { action, args });
+  const { data, error } = await db.rpc("op_profile", {
+    action,
+    args: { ...args, nutritionBeta: 1 },
+  });
   if (error) throw Error(error.message);
   return data;
 }

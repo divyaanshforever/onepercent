@@ -198,7 +198,8 @@ export function NutritionCoach({
     .sort()
     .at(-1)?.[1];
   const h = p ? height(p, t) : undefined,
-    adult = age >= 18 && profile.role === "self";
+    adult =
+      age >= 20 && age <= 100 && profile.role === "self" && !profile.dependent;
   const weeklyMode = mode === "week";
   const targetReached = !!(
     g.target &&
@@ -208,6 +209,7 @@ export function NutritionCoach({
   );
   const suggestion =
     adult &&
+    p?.eligible === true &&
     !targetReached &&
     p &&
     h &&
@@ -431,7 +433,7 @@ export function NutritionCoach({
                   name="eligible"
                   defaultChecked={p?.eligible}
                 />
-                I’m 18 or older, not pregnant or breastfeeding, and not
+                I’m 20 or older, not pregnant or breastfeeding, and not
                 following a clinician-managed diet.
               </label>
               <small>
@@ -450,8 +452,8 @@ export function NutritionCoach({
           {!p ? (
             <>
               <p>
-                Add a height to track BMI. Eligible adults can review
-                personalized nutrition estimates.
+                Add a height to track BMI. The experimental nutrition calculator
+                is for invited testers aged 20–100.
               </p>
               <Button onClick={() => edit(true)}>Set up nutrition & BMI</Button>
             </>
@@ -462,15 +464,21 @@ export function NutritionCoach({
               </p>
               {!adult || !p.eligible ? (
                 <small>
-                  Tracking only. Automated nutrition changes are off.
+                  Tracking only. Estimates require age 20–100 and eligibility
+                  confirmation under Edit profile.
                 </small>
               ) : profile.stage === 0 ? (
                 <small>
-                  Personalized suggestions are awaiting validation. You can set
+                  Personalized estimates are off for this profile. You can set
                   manual targets under Edit goal.
                 </small>
               ) : (
                 <>
+                  <small>
+                    Experimental estimates · These targets haven’t been
+                    independently reviewed. They may differ from your needs.
+                    Your targets stay unchanged until you accept or save edits.
+                  </small>
                   <Button onClick={() => select("start")}>
                     Calculate my nutrition
                   </Button>
@@ -581,9 +589,7 @@ export function NutritionCoach({
                         <h2>{suggestion.base.toLocaleString()} kcal/day</h2>
                         <small>
                           {activities[p.activity]} · {g.kind} · {p.pace} pace.{" "}
-                          {age < 20
-                            ? "Maintenance only for ages 18–19."
-                            : "Estimates use your weight, height, age and activity."}{" "}
+                          Estimates use your weight, height, age and activity.{" "}
                           {weeklyMode
                             ? "Recalculated from the latest completed interval."
                             : ""}
@@ -658,7 +664,7 @@ export function NutritionCoach({
                         Review your details or keep your manual targets.
                       </p>
                     ))}
-                  {db && (
+                  {db && profile.stage >= 2 && (
                     <button
                       className="coach-link"
                       disabled={disabled}

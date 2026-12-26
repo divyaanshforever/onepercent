@@ -86,7 +86,7 @@ export function bmi(
   sex: Setup["sex"],
 ) {
   if (!(ageMonths >= 24 && weight > 0 && cm > 0)) return;
-  const value = weight / (cm / 100) ** 2;
+  const value = (weight * 10000) / (cm * cm);
   if (ageMonths >= 240)
     return {
       value,
@@ -123,7 +123,11 @@ export function bmi(
 }
 export function maintenance(age: number, p: Setup, w: number, h: number) {
   if (
-    !p.eligible ||
+    p?.eligible !== true ||
+    (p.sex !== "M" && p.sex !== "F") ||
+    !Number.isInteger(p.activity) ||
+    !Number.isFinite(w) ||
+    !Number.isFinite(h) ||
     !Number.isInteger(age) ||
     age < 18 ||
     age > 100 ||
@@ -148,7 +152,12 @@ export function estimate(
 ) {
   const base = maintenance(age, p, w, h);
   if (
+    age < 20 ||
     !base ||
+    !["Build muscle", "Lean down", "Gain weight", "Maintain weight"].includes(
+      kind,
+    ) ||
+    !["gradual", "moderate"].includes(p.pace) ||
     !Number.isFinite(base) ||
     base < 1500 ||
     base > 4500 ||
@@ -156,7 +165,7 @@ export function estimate(
     h > 230
   )
     return;
-  const index = w / (h / 100) ** 2,
+  const index = (w * 10000) / (h * h),
     loss = kind === "Lean down",
     gain = ["Build muscle", "Gain weight"].includes(kind);
   if (index < 18.5 || index >= 40 || (loss && index < 25)) return;
@@ -178,13 +187,12 @@ export function estimate(
     base + Math.max(-300, Math.min(300, base * fraction + correction)),
   );
   if (!Number.isFinite(calories) || calories < 1500 || calories > 4500) return;
-  const protein = Math.round(
-    Math.max(
-      (calories * 0.12) / 4,
-      Math.min(
-        (calories * 0.24) / 4,
-        w * (kind === "Build muscle" ? 1.6 : 1.2),
-      ),
+  // Round the requested grams first, then clamp inward to whole grams.
+  const protein = Math.max(
+    Math.ceil((calories * 3) / 100),
+    Math.min(
+      Math.floor((calories * 6) / 100),
+      Math.round(w * (kind === "Build muscle" ? 1.6 : 1.2)),
     ),
   );
   if (protein < w * (age === 18 ? 0.85 : 0.8)) return;
