@@ -14,6 +14,7 @@ const origin = "https://forma.test",
     id: "00000000-0000-4000-8000-000000000001",
     email: "nutrition-test@example.invalid",
   };
+let stage = 1;
 let body = fresh("UTC"),
   revision = 1,
   failScan = true,
@@ -48,7 +49,7 @@ try {
     const json = (json, status = 200) => r.fulfill({ json, status });
     if (url.host === host) {
       if (path.endsWith("/op_profile"))
-        return json({ id: user.id, dob: "2000-01-01", role: "self", stage: 2 });
+        return json({ id: user.id, dob: "2000-01-01", role: "self", stage });
       if (path.endsWith("/allow_member")) return json(true);
       if (path.endsWith("/user")) return json(user);
       if (path.includes("/storage/v1/object/")) {
@@ -107,7 +108,7 @@ try {
     for (const dir of [-1, 1]) {
       body.plans[0].since = body.goals[0].since = "2027-01-31";
       body.plans[0].cadence = cadence;
-      body.goals[0].kind = dir > 0 ? "Gain weight" : "Lose weight";
+      body.goals[0].kind = dir > 0 ? "Gain weight" : "Lean down";
       body.goals[0].target = 70 + dir * 10;
       body.weights = { "2027-01-31": 70, "2027-02-24": 70 + dir };
       await p.goto(origin + "/?view=weight");
@@ -145,6 +146,21 @@ try {
   await p.getByText("Estimated maintenance").waitFor();
   await click("Keep current targets");
   assert.equal(body.goals.at(-1).targets[0], 0);
+  await click("Calculate my nutrition");
+  assert.equal(await p.getByText("Weekly review", { exact: true }).count(), 0);
+  const shown = (await p.locator(".target-row strong").allTextContents()).map(
+    Number,
+  );
+  assert.equal(shown.length, 5);
+  await click("Accept targets");
+  await p.getByText(/Updated targets from/).waitFor();
+  assert.deepEqual(body.goals.at(-1).targets, shown);
+  stage = 0;
+  await p.reload();
+  await p.getByText(/awaiting validation/).waitFor();
+  assert.equal(await p.getByText("Calculate my nutrition").count(), 0);
+  stage = 2;
+  await p.reload();
   await click("Calculate my nutrition");
   await click("Customize");
   await p.getByLabel("Custom Protein").fill("116");
