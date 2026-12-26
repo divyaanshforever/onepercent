@@ -1,3 +1,7 @@
+## Major releases
+
+Before deploying a major phase, open a working web preview for the user and share its link in chat. Use sample data to demonstrate the changed flows.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
