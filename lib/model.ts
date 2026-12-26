@@ -1,3 +1,4 @@
+import { lifts } from "./lifts.ts";
 export const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export const metrics = ["Calories", "Protein", "Carbs", "Fat", "Fiber"];
 export const library: Record<string, string[]> = {
@@ -54,7 +55,58 @@ export const library: Record<string, string[]> = {
     "Ab wheel rollout",
   ],
 };
-export const exercises = Object.values(library).flat();
+// Keep the original order for the seeded demo routines.
+const legacyExercises = Object.values(library).flat();
+for (const [name, info] of Object.entries(lifts)) {
+  if (!library[info.group].includes(name)) library[info.group].push(name);
+}
+export const exercises = [
+  ...legacyExercises,
+  ...Object.keys(lifts).filter((name) => !legacyExercises.includes(name)),
+];
+export type LiftTarget = {
+  weight: number;
+  reps: number;
+  sets: number;
+  step?: number;
+};
+export function nextLift(
+  sessions: Data["sessions"],
+  day: string,
+  name: string,
+) {
+  const recent = Object.entries(sessions)
+    .filter(([d, s]) => d < day && s.done && s.moves.includes(name))
+    .sort(([a], [b]) => b.localeCompare(a));
+  const target = recent.find(([, s]) => s.targets?.[name])?.[1].targets?.[name];
+  const sets =
+    recent.find(([, s]) => s.sets[name]?.length)?.[1].sets[name] || [];
+  const weight = Math.max(0, ...sets.map(([w]) => w));
+  const working = sets.filter(([w]) => w === weight);
+  const base = target || {
+    weight,
+    sets: working.length || 3,
+    reps: Math.max(1, ...working.map(([, r]) => r)),
+  };
+  const success =
+    recent.length >= 2 &&
+    recent.slice(0, 2).every(([, s]) => {
+      const goal = s.targets?.[name];
+      return (
+        goal &&
+        goal.weight === base.weight &&
+        goal.reps === base.reps &&
+        goal.sets === base.sets &&
+        (s.sets[name] || []).filter(
+          ([w, r]) => w === base.weight && r >= base.reps,
+        ).length >= base.sets
+      );
+    });
+  return {
+    base: { ...base, reps: !target && !working.length ? 8 : base.reps },
+    increase: success,
+  };
+}
 export const date = (s: string) => new Date(s + "T12:00:00");
 export function today(zone: string) {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: zone }).format(
@@ -85,6 +137,7 @@ export type Food = {
 export type Habit = Food & { type: "Food" | "Rule" | "Supplement" };
 export type Split = { name: string; moves: string[] };
 export type Session = Split & {
+  targets?: Record<string, LiftTarget>;
   sets: Record<string, number[][]>;
   notes: Record<string, string>;
   done: boolean;

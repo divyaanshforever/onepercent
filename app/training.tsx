@@ -11,7 +11,10 @@ import {
   exercises,
   library,
   volume,
+  nextLift,
+  type LiftTarget,
 } from "../lib/model";
+import { lifts } from "../lib/lifts";
 import { ask, jpeg, pdf } from "../lib/client";
 import { Button, Plot, Timer } from "./widgets";
 import { Dumbbell, Plus, Trash2, Clock3, Trophy } from "lucide-react";
@@ -25,6 +28,7 @@ export function Planner({
   const [routine, set] = useState(split),
     [i, day] = useState(1),
     [q, search] = useState(""),
+    [tier, filterTier] = useState("All"),
     [message, say] = useState(""),
     [file, upload] = useState<File>(),
     [text, write] = useState(""),
@@ -133,13 +137,30 @@ export function Planner({
         value={q}
         onChange={(e) => search(e.target.value)}
       />
+      <label>
+        Muscle-growth tier{" "}
+        <select value={tier} onChange={(e) => filterTier(e.target.value)}>
+          {["All", "S", "A", "B"].map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </select>
+      </label>
+      <small>
+        Our ratings for the primary muscle: S favors stable, easily loaded
+        movements; A is a strong choice; B is more dependent on setup or goals.
+        Technique and equipment can change the fit.
+      </small>
       <div className="library">
         {Object.entries(library).map(([group, ms]) =>
           ms
             .filter(
               (m) =>
                 !a.moves.includes(m) &&
-                (m + group).toLowerCase().includes(q.toLowerCase()),
+                (tier === "All" || lifts[m].tier === tier) &&
+                [m, group, lifts[m].primary, lifts[m].secondary]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(q.toLowerCase()),
             )
             .map((m) => (
               <button
@@ -147,8 +168,13 @@ export function Planner({
                 key={m}
                 onClick={() => patch({ moves: [...a.moves, m] })}
               >
-                {m}
-                <small>{group}</small>
+                <span>
+                  {m}
+                  <small style={{ display: "block" }}>
+                    {lifts[m].primary} · {lifts[m].tier} tier
+                  </small>
+                  <small>Also engages {lifts[m].secondary}</small>
+                </span>
                 <Plus size={14} />
               </button>
             )),
@@ -265,14 +291,116 @@ export function Training({ d, s, split, z, setSession, plan }: Props) {
                 previous = history
                   .filter(([a, b]) => a < s && b.sets[m]?.length)
                   .at(-1)?.[1].sets[m];
+              const suggestion = nextLift(d.sessions, s, m);
+              const base = suggestion.base;
+              const saved = z.targets?.[m];
+              const increase = !saved && suggestion.increase;
+              const goal: LiftTarget = saved || {
+                ...base,
+                weight:
+                  increase && base.step
+                    ? Number((base.weight + base.step).toFixed(4))
+                    : base.weight,
+              };
               return (
                 <div key={m} className="exercise">
                   <h3>{m}</h3>
+                  {lifts[m] && (
+                    <small>
+                      {lifts[m].primary} · {lifts[m].tier} tier for muscle
+                      growth · Also engages {lifts[m].secondary}
+                    </small>
+                  )}
                   <small>
                     Previous ·{" "}
                     {previous?.map(([w, r]) => w + " × " + r).join(", ") ||
                       "First session"}
                   </small>
+                  {!z.done && (
+                    <details
+                      key={JSON.stringify(goal)}
+                      open={(increase && !base.step) || undefined}
+                    >
+                      <summary>
+                        Session target · {goal.sets} × {goal.reps} at{" "}
+                        {goal.weight} {d.unit}
+                      </summary>
+                      <form
+                        className="stack"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const f = new FormData(e.currentTarget);
+                          const weight = Number(f.get("targetWeight"));
+                          const step =
+                            Number(f.get("step")) ||
+                            (increase && !base.step && weight > base.weight
+                              ? Number((weight - base.weight).toFixed(4))
+                              : undefined);
+                          patch({
+                            targets: {
+                              ...z.targets,
+                              [m]: {
+                                weight,
+                                reps: Number(f.get("targetReps")),
+                                sets: Number(f.get("targetSets")),
+                                step,
+                              },
+                            },
+                          });
+                        }}
+                      >
+                        {increase && (
+                          <small>
+                            {base.step
+                              ? "Target met twice. Suggested weight includes your saved step."
+                              : "Target met twice. Enter the next available weight to remember the increase for this exercise."}
+                          </small>
+                        )}
+                        <label>
+                          Target weight ({d.unit})
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            required
+                            name="targetWeight"
+                            defaultValue={goal.weight}
+                          />
+                        </label>
+                        <label>
+                          Sets
+                          <input
+                            type="number"
+                            required
+                            min="1"
+                            name="targetSets"
+                            defaultValue={goal.sets}
+                          />
+                        </label>
+                        <label>
+                          Reps per set
+                          <input
+                            type="number"
+                            required
+                            min="1"
+                            name="targetReps"
+                            defaultValue={goal.reps}
+                          />
+                        </label>
+                        <label>
+                          Weight step ({d.unit})
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            name="step"
+                            defaultValue={goal.step}
+                          />
+                        </label>
+                        <Button>Save target</Button>
+                      </form>
+                    </details>
+                  )}
                   {list.map(([w, r], i) => (
                     <div className="line" key={i}>
                       Set {i + 1}
@@ -302,19 +430,24 @@ export function Training({ d, s, split, z, setSession, plan }: Props) {
                     <>
                       <form
                         className="set"
+                        key={m + s + JSON.stringify(goal) + list.length}
                         onSubmit={(e) => {
                           e.preventDefault();
                           const f = new FormData(e.currentTarget);
+                          const weight = Number(f.get("weight"));
+                          const reps = Number(f.get("reps"));
+                          const firstTarget =
+                            !previous && !saved && !list.length;
                           patch({
+                            targets: {
+                              ...z.targets,
+                              [m]: firstTarget
+                                ? { ...goal, weight, reps }
+                                : goal,
+                            },
                             sets: {
                               ...z.sets,
-                              [m]: [
-                                ...list,
-                                [
-                                  Number(f.get("weight")),
-                                  Number(f.get("reps")),
-                                ],
-                              ],
+                              [m]: [...list, [weight, reps]],
                             },
                             until: Date.now() + rest * 1000,
                           });
@@ -327,7 +460,7 @@ export function Training({ d, s, split, z, setSession, plan }: Props) {
                           min="0"
                           step="any"
                           required
-                          defaultValue={previous?.[list.length]?.[0]}
+                          defaultValue={goal.weight}
                         />
                         <input
                           name="reps"
@@ -335,7 +468,7 @@ export function Training({ d, s, split, z, setSession, plan }: Props) {
                           type="number"
                           min="1"
                           required
-                          defaultValue={previous?.[list.length]?.[1]}
+                          defaultValue={goal.reps}
                         />
                         <Button>Log set</Button>
                       </form>

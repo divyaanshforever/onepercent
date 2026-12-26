@@ -47,6 +47,19 @@ try {
   await p.getByText("Five eggs × 0.6").waitFor();
   await click("Overview");
   await click("Start workout");
+  await p.locator(".exercise summary").first().click();
+  await field("targetWeight").fill("42.5");
+  await field("step").fill("2.5");
+  await click("Save target");
+  await p.reload();
+  await click("Workouts");
+  await p
+    .locator(".exercise summary")
+    .first()
+    .filter({ hasText: "42.5" })
+    .waitFor();
+  await p.locator(".exercise summary").first().click();
+  assert.equal(await field("step").inputValue(), "2.5");
   await click("Log set");
   await p.reload();
   await click("Workouts");
@@ -95,6 +108,15 @@ try {
   await p.getByText("No meals logged for this day.").waitFor();
   await click("Train");
   await click("Weekly split");
+  await p.getByPlaceholder("Find exercise or muscle group").fill("hack squat");
+  await p.getByLabel("Muscle-growth tier").selectOption("S");
+  await p
+    .locator(".library button")
+    .filter({ hasText: "Hack squat" })
+    .filter({ hasText: "Quadriceps" })
+    .filter({ hasText: "Glutes" })
+    .waitFor();
+  await p.getByLabel("Muscle-growth tier").selectOption("All");
   await p.getByPlaceholder("Find exercise or muscle group").fill("squat");
   await p
     .locator(".library")
@@ -108,6 +130,41 @@ try {
     .getByText("Back squat", { exact: true })
     .waitFor();
   await click("Close");
+  // Seed only this browser's local demo with two successful bench sessions.
+  await p.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem("forma-v1"));
+    const move = "Barbell bench press";
+    const z = {
+      name: "Bench session",
+      moves: [move],
+      notes: {},
+      until: 0,
+      done: true,
+      sets: {
+        [move]: [
+          [40, 8],
+          [40, 8],
+          [40, 8],
+        ],
+      },
+      targets: { [move]: { weight: 40, reps: 8, sets: 3 } },
+    };
+    d.sessions = {
+      "2026-12-20": z,
+      "2026-12-23": z,
+      "2026-12-25": { ...z, done: false, targets: {}, sets: {} },
+    };
+    localStorage.setItem("forma-v1", JSON.stringify(d));
+  });
+  await p.goto(new URL("/?view=workouts", p.url()).href);
+  await click("Train");
+  await p.getByText(/Enter the next available weight/).waitFor();
+  await field("targetWeight").fill("42.5");
+  await click("Save target");
+  await p.reload();
+  await click("Train");
+  await p.locator(".exercise summary").filter({ hasText: "42.5" }).click();
+  assert.equal(await field("step").inputValue(), "2.5");
   assert.equal(errors.length, 0);
   console.log("Browser tests passed");
 } finally {
