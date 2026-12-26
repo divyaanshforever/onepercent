@@ -76,6 +76,7 @@ import {
 import { scanFoods, unusedPhotos } from "../lib/model";
 import { db, ask, jpeg, storePhoto } from "../lib/client";
 import { Button, Nutrition, Plot, Timer } from "./widgets";
+import { MuscleMap } from "./muscle-map";
 import { Planner, Training } from "./training";
 const nav = [
   "Overview",
@@ -172,6 +173,7 @@ export default function Journal({
     done = tasks.filter((x) => x.done).length;
   const split = p.split[date(s).getDay()],
     z = d.sessions[s],
+    resting = !!d.restDays?.[s],
     w = Object.entries(d.weights)
       .sort(([a], [b]) => a.localeCompare(b))
       .filter(([a]) => a <= s),
@@ -754,6 +756,18 @@ export default function Journal({
       </button>
     </section>
   );
+  const toggleRest = () => {
+    const restDays = { ...d.restDays };
+    if (resting) delete restDays[s];
+    else restDays[s] = true;
+    return save({
+      ...d,
+      restDays,
+      ...(z && !resting
+        ? { sessions: { ...d.sessions, [s]: { ...z, until: 0 } } }
+        : {}),
+    });
+  };
   const workout = (
     <section className="card workout">
       <div className="row">
@@ -763,45 +777,68 @@ export default function Journal({
         </h3>
         {link(3)}
       </div>
-      <div className="art">
-        <div>
-          <small>
+      {resting ? (
+        <div className="stack">
+          <h2>Rest day</h2>
+          <p>
+            {z
+              ? "Session paused. Your sets are saved."
+              : "Your weekly split is unchanged."}
+          </p>
+          <Button onClick={toggleRest}>Restore workout</Button>
+        </div>
+      ) : (
+        <>
+          <div className="art">
+            <div>
+              <small>
+                {z?.done
+                  ? "COMPLETED"
+                  : z
+                    ? "IN PROGRESS"
+                    : split.moves.length
+                      ? "STRENGTH"
+                      : "RECOVERY"}
+              </small>
+              <h2>{z?.name || split.name || "Rest day"}</h2>
+              <span>{(z || split).moves.length} exercises</span>
+            </div>
+            <img src="/bell.svg" alt="" />
+          </div>
+          {(z || split).moves.slice(0, 2).map((m, i) => (
+            <div key={m} className="previewMove">
+              <small>0{i + 1}</small>
+              {m}
+            </div>
+          ))}
+          <Button
+            className="w-full mt-4"
+            onClick={async () => {
+              if (
+                !z &&
+                split.moves.length &&
+                !(await setSession(session(split)))
+              )
+                return;
+              route(3);
+            }}
+          >
             {z?.done
-              ? "COMPLETED"
+              ? "View workout"
               : z
-                ? "IN PROGRESS"
+                ? "Resume workout"
                 : split.moves.length
-                  ? "STRENGTH"
-                  : "RECOVERY"}
-          </small>
-          <h2>{z?.name || split.name || "Rest day"}</h2>
-          <span>{(z || split).moves.length} exercises</span>
-        </div>
-        <img src="/bell.svg" alt="" />
-      </div>
-      {(z || split).moves.slice(0, 2).map((m, i) => (
-        <div key={m} className="previewMove">
-          <small>0{i + 1}</small>
-          {m}
-        </div>
-      ))}
-      <Button
-        className="w-full mt-4"
-        onClick={async () => {
-          if (!z && split.moves.length && !(await setSession(session(split))))
-            return;
-          route(3);
-        }}
-      >
-        {z?.done
-          ? "View workout"
-          : z
-            ? "Resume workout"
-            : split.moves.length
-              ? "Start workout"
-              : "Open workouts"}{" "}
-        <ArrowRight size={17} />
-      </Button>
+                  ? "Start workout"
+                  : "Open workouts"}{" "}
+            <ArrowRight size={17} />
+          </Button>
+          {!z?.done && (z || split.moves.length > 0) && (
+            <button className="text mt-4" onClick={toggleRest}>
+              Rest this day
+            </button>
+          )}
+        </>
+      )}
     </section>
   );
   const review = "week" + week;
@@ -1047,6 +1084,10 @@ export default function Journal({
                   {nutrients}
                   {checklist}
                   {workout}
+                  <MuscleMap
+                    workout={z}
+                    resting={resting || (!z && !split.moves.length)}
+                  />
                 </div>
               </>
             )}
@@ -1239,7 +1280,8 @@ export default function Journal({
             )}
             {page === 3 && (
               <Training
-                {...{ d, s, split, z, setSession }}
+                key={s}
+                {...{ d, s, split, z, setSession, toggleRest, resting }}
                 plan={() => {
                   setOffset(0);
                   open(6);

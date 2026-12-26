@@ -206,3 +206,36 @@ test("Two consecutive completed sessions meeting the same target prompt an incre
   delete sessions["2026-01-01"].targets;
   assert.equal(next().base.weight, 40);
 });
+test("Rest applies to one date and muscle scores count logged sets only", async () => {
+  const { engagement } = await import("../lib/engagement.ts");
+  const d = sample("UTC"),
+    day = today("UTC");
+  const split = d.plans.at(-1).split[date(day).getDay()];
+  split.moves = ["Barbell bench press", "Hack squat"];
+  d.restDays = { [day]: true };
+  assert.equal(
+    due(d, day).some((t) => t.id === "workout"),
+    false,
+  );
+  assert.equal(
+    due(d, shift(day, 7)).some((t) => t.id === "workout"),
+    true,
+  );
+  const sets = {
+    "Barbell bench press": [
+      [40, 8],
+      [40, 8],
+    ],
+  };
+  assert.deepEqual(engagement({ ...split, sets }), {
+    Chest: 2,
+    "Front delts": 1,
+    Triceps: 1,
+  });
+  for (const move of exercises)
+    assert.ok(
+      !(
+        "undefined" in engagement({ moves: [move], sets: { [move]: [[0, 8]] } })
+      ),
+    );
+});

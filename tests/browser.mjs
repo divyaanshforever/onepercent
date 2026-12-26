@@ -165,6 +165,43 @@ try {
   await click("Train");
   await p.locator(".exercise summary").filter({ hasText: "42.5" }).click();
   assert.equal(await field("step").inputValue(), "2.5");
+  await click("Log set");
+  await p
+    .locator(".muscle-list")
+    .getByText("Chest", { exact: false })
+    .first()
+    .waitFor();
+  await p.getByLabel("Exercise to add").selectOption("Hack squat");
+  await click("Add exercise");
+  await p
+    .locator(".exercise")
+    .filter({ hasText: "Hack squat" })
+    .getByText("Log set")
+    .click();
+  await p.locator(".muscle-list").getByText(/Quads/).waitFor();
+  p.once("dialog", (dialog) => dialog.dismiss());
+  await click("Remove Hack squat");
+  await p.locator(".muscle-list").getByText(/Quads/).waitFor();
+  p.once("dialog", (dialog) => dialog.accept());
+  await click("Remove Hack squat");
+  await p
+    .locator(".muscle-list")
+    .getByText(/Quads/)
+    .waitFor({ state: "hidden" });
+  await click("Rest this day");
+  await p.reload();
+  await click("Home");
+  await click("Restore workout");
+  await click("Resume workout");
+  await p.getByText("Set 1").first().waitFor();
+  assert.equal(await btn("Remove Hack squat").count(), 0);
+  await click("Weekly split");
+  p.once("dialog", (dialog) => dialog.accept());
+  await click("Set as rest day");
+  await click("Save weekly split");
+  await click("Weekly split");
+  await btn("Rest day selected").waitFor();
+  await click("Close");
   assert.equal(errors.length, 0);
   console.log("Browser tests passed");
 } finally {

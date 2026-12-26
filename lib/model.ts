@@ -160,6 +160,7 @@ export type Goal = {
 };
 export type Review = { text: string; targets?: number[]; status?: string };
 export type Data = {
+  restDays?: Record<string, boolean>;
   nutrition?: import("./coach").Setup;
   finished?: Record<string, { time: string; revision: number }>;
   coachHistory?: Record<
@@ -246,7 +247,7 @@ export function due(d: Data, s: string) {
           ? !!d.meals[s]?.some((m) => m.id === h.id)
           : !!d.checks[s]?.includes(h.id),
     })),
-    ...(split.moves.length
+    ...(split.moves.length && !d.restDays?.[s]
       ? [
           {
             name: split.name,

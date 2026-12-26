@@ -1,4 +1,5 @@
 "use client";
+import { MuscleMap } from "./muscle-map";
 import { useState } from "react";
 import {
   Data,
@@ -116,6 +117,28 @@ export function Planner({
           </button>
         ))}
       </div>
+      <button
+        className="outline"
+        aria-pressed={a.name === "Rest day" && !a.moves.length}
+        onClick={() => {
+          if (
+            a.moves.length &&
+            !confirm(
+              "Clear these exercises and make every " +
+                days[i] +
+                " a rest day?",
+            )
+          )
+            return;
+          patch({ name: "Rest day", moves: [] });
+          search("");
+          filterTier("All");
+        }}
+      >
+        {a.name === "Rest day" && !a.moves.length
+          ? "Rest day selected"
+          : "Set as rest day"}
+      </button>
       <input
         placeholder="Day name, e.g. Push day"
         value={a.name}
@@ -166,7 +189,12 @@ export function Planner({
               <button
                 className="line"
                 key={m}
-                onClick={() => patch({ moves: [...a.moves, m] })}
+                onClick={() =>
+                  patch({
+                    name: a.name === "Rest day" ? "" : a.name,
+                    moves: [...a.moves, m],
+                  })
+                }
               >
                 <span>
                   {m}
@@ -213,8 +241,19 @@ type Props = {
   z?: Session;
   setSession: (z: Session) => Promise<boolean>;
   plan: () => void;
+  resting: boolean;
+  toggleRest: () => Promise<boolean>;
 };
-export function Training({ d, s, split, z, setSession, plan }: Props) {
+export function Training({
+  d,
+  s,
+  split,
+  z,
+  setSession,
+  plan,
+  resting,
+  toggleRest,
+}: Props) {
   const history = Object.entries(d.sessions)
     .sort(([a], [b]) => a.localeCompare(b))
     .filter(([a, x]) => a <= s && x.done);
@@ -234,284 +273,348 @@ export function Training({ d, s, split, z, setSession, plan }: Props) {
         <div className="row">
           <h3>
             <Dumbbell />
-            {z?.name || split.name || "Rest day"}
+            {resting ? "Rest day" : z?.name || split.name || "Rest day"}
           </h3>
           <button className="text" onClick={plan}>
             Weekly split
           </button>
         </div>
-        {!z ? (
+        {resting ? (
           <>
-            {split.moves.map((m) => (
-              <div key={m}>{m}</div>
-            ))}
-            <Button
-              onClick={() =>
-                setSession(
-                  session(
-                    split.moves.length
-                      ? split
-                      : { name: "Custom workout", moves: [] },
-                  ),
-                )
-              }
-            >
-              Start workout
-            </Button>
+            <p>
+              {z
+                ? "Your workout is paused. Logged sets are saved."
+                : "Resting on " +
+                  short(s) +
+                  ". Your weekly split is unchanged."}
+            </p>
+            <Button onClick={toggleRest}>Restore workout</Button>
           </>
         ) : (
           <>
-            <div className="row">
-              <strong>
-                {volume(z)} {d.unit} volume
-              </strong>
-              <span>{Object.values(z.sets).flat().length} sets</span>
-            </div>
-            {!z.done && (
-              <div className="row rest">
-                <Clock3 />
-                <Timer until={z.until} />
-                <select value={rest} onChange={(e) => time(+e.target.value)}>
-                  {[30, 60, 90, 120, 180].map((a) => (
-                    <option key={a} value={a}>
-                      {a}s
-                    </option>
-                  ))}
-                </select>
-                <button
-                  onClick={() => patch({ until: Date.now() + rest * 1000 })}
-                >
-                  Restart
-                </button>
-                <button onClick={() => patch({ until: 0 })}>Skip</button>
-              </div>
+            {!z?.done && (z || split.moves.length > 0) && (
+              <button className="outline" onClick={toggleRest}>
+                Rest this day
+              </button>
             )}
-            {z.moves.map((m) => {
-              const list = z.sets[m] || [],
-                previous = history
-                  .filter(([a, b]) => a < s && b.sets[m]?.length)
-                  .at(-1)?.[1].sets[m];
-              const suggestion = nextLift(d.sessions, s, m);
-              const base = suggestion.base;
-              const saved = z.targets?.[m];
-              const increase = !saved && suggestion.increase;
-              const goal: LiftTarget = saved || {
-                ...base,
-                weight:
-                  increase && base.step
-                    ? Number((base.weight + base.step).toFixed(4))
-                    : base.weight,
-              };
-              return (
-                <div key={m} className="exercise">
-                  <h3>{m}</h3>
-                  {lifts[m] && (
-                    <small>
-                      {lifts[m].primary} · {lifts[m].tier} tier for muscle
-                      growth · Also engages {lifts[m].secondary}
-                    </small>
-                  )}
-                  <small>
-                    Previous ·{" "}
-                    {previous?.map(([w, r]) => w + " × " + r).join(", ") ||
-                      "First session"}
-                  </small>
-                  {!z.done && (
-                    <details
-                      key={JSON.stringify(goal)}
-                      open={(increase && !base.step) || undefined}
+            {!z ? (
+              <>
+                {split.moves.map((m) => (
+                  <div key={m}>{m}</div>
+                ))}
+                <Button
+                  onClick={() =>
+                    setSession(
+                      session(
+                        split.moves.length
+                          ? split
+                          : { name: "Custom workout", moves: [] },
+                      ),
+                    )
+                  }
+                >
+                  Start workout
+                </Button>
+              </>
+            ) : (
+              <>
+                <div className="row">
+                  <strong>
+                    {volume(z)} {d.unit} volume
+                  </strong>
+                  <span>{Object.values(z.sets).flat().length} sets</span>
+                </div>
+                {!z.done && (
+                  <div className="row rest">
+                    <Clock3 />
+                    <Timer until={z.until} />
+                    <select
+                      value={rest}
+                      onChange={(e) => time(+e.target.value)}
                     >
-                      <summary>
-                        Session target · {goal.sets} × {goal.reps} at{" "}
-                        {goal.weight} {d.unit}
-                      </summary>
-                      <form
-                        className="stack"
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          const f = new FormData(e.currentTarget);
-                          const weight = Number(f.get("targetWeight"));
-                          const step =
-                            Number(f.get("step")) ||
-                            (increase && !base.step && weight > base.weight
-                              ? Number((weight - base.weight).toFixed(4))
-                              : undefined);
-                          patch({
-                            targets: {
-                              ...z.targets,
-                              [m]: {
-                                weight,
-                                reps: Number(f.get("targetReps")),
-                                sets: Number(f.get("targetSets")),
-                                step,
-                              },
-                            },
-                          });
-                        }}
-                      >
-                        {increase && (
-                          <small>
-                            {base.step
-                              ? "Target met twice. Suggested weight includes your saved step."
-                              : "Target met twice. Enter the next available weight to remember the increase for this exercise."}
-                          </small>
+                      {[30, 60, 90, 120, 180].map((a) => (
+                        <option key={a} value={a}>
+                          {a}s
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => patch({ until: Date.now() + rest * 1000 })}
+                    >
+                      Restart
+                    </button>
+                    <button onClick={() => patch({ until: 0 })}>Skip</button>
+                  </div>
+                )}
+                {z.moves.map((m) => {
+                  const list = z.sets[m] || [],
+                    previous = history
+                      .filter(([a, b]) => a < s && b.sets[m]?.length)
+                      .at(-1)?.[1].sets[m];
+                  const suggestion = nextLift(d.sessions, s, m);
+                  const base = suggestion.base;
+                  const saved = z.targets?.[m];
+                  const increase = !saved && suggestion.increase;
+                  const goal: LiftTarget = saved || {
+                    ...base,
+                    weight:
+                      increase && base.step
+                        ? Number((base.weight + base.step).toFixed(4))
+                        : base.weight,
+                  };
+                  return (
+                    <div key={m} className="exercise">
+                      <div className="row">
+                        <h3>{m}</h3>
+                        {!z.done && (
+                          <button
+                            aria-label={"Remove " + m}
+                            className="text"
+                            onClick={() => {
+                              if (
+                                (list.length || z.notes[m] || saved) &&
+                                !confirm(
+                                  "Remove " +
+                                    m +
+                                    " and its sets, notes and target for this session?",
+                                )
+                              )
+                                return;
+                              const sets = { ...z.sets },
+                                notes = { ...z.notes },
+                                targets = { ...z.targets };
+                              delete sets[m];
+                              delete notes[m];
+                              delete targets[m];
+                              patch({
+                                moves: z.moves.filter((name) => name !== m),
+                                sets,
+                                notes,
+                                targets,
+                                until: 0,
+                              });
+                              add(m);
+                            }}
+                          >
+                            <Trash2 size={16} />
+                            Remove
+                          </button>
                         )}
-                        <label>
-                          Target weight ({d.unit})
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            required
-                            name="targetWeight"
-                            defaultValue={goal.weight}
-                          />
-                        </label>
-                        <label>
-                          Sets
-                          <input
-                            type="number"
-                            required
-                            min="1"
-                            name="targetSets"
-                            defaultValue={goal.sets}
-                          />
-                        </label>
-                        <label>
-                          Reps per set
-                          <input
-                            type="number"
-                            required
-                            min="1"
-                            name="targetReps"
-                            defaultValue={goal.reps}
-                          />
-                        </label>
-                        <label>
-                          Weight step ({d.unit})
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            name="step"
-                            defaultValue={goal.step}
-                          />
-                        </label>
-                        <Button>Save target</Button>
-                      </form>
-                    </details>
-                  )}
-                  {list.map(([w, r], i) => (
-                    <div className="line" key={i}>
-                      Set {i + 1}
-                      <strong>
-                        {w} {d.unit} × {r}
-                      </strong>
+                      </div>
+                      {lifts[m] && (
+                        <small>
+                          {lifts[m].primary} · {lifts[m].tier} tier for muscle
+                          growth · Also engages {lifts[m].secondary}
+                        </small>
+                      )}
+                      <small>
+                        Previous ·{" "}
+                        {previous?.map(([w, r]) => w + " × " + r).join(", ") ||
+                          "First session"}
+                      </small>
                       {!z.done && (
-                        <button
-                          aria-label="Remove set"
-                          onClick={() =>
-                            patch({
-                              sets: {
-                                ...z.sets,
-                                [m]: list.filter((_, j) => i !== j),
-                              },
-                            })
-                          }
+                        <details
+                          key={JSON.stringify(goal)}
+                          open={(increase && !base.step) || undefined}
                         >
-                          <Trash2 size={16} />
-                        </button>
+                          <summary>
+                            Session target · {goal.sets} × {goal.reps} at{" "}
+                            {goal.weight} {d.unit}
+                          </summary>
+                          <form
+                            className="stack"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const f = new FormData(e.currentTarget);
+                              const weight = Number(f.get("targetWeight"));
+                              const step =
+                                Number(f.get("step")) ||
+                                (increase && !base.step && weight > base.weight
+                                  ? Number((weight - base.weight).toFixed(4))
+                                  : undefined);
+                              patch({
+                                targets: {
+                                  ...z.targets,
+                                  [m]: {
+                                    weight,
+                                    reps: Number(f.get("targetReps")),
+                                    sets: Number(f.get("targetSets")),
+                                    step,
+                                  },
+                                },
+                              });
+                            }}
+                          >
+                            {increase && (
+                              <small>
+                                {base.step
+                                  ? "Target met twice. Suggested weight includes your saved step."
+                                  : "Target met twice. Enter the next available weight to remember the increase for this exercise."}
+                              </small>
+                            )}
+                            <label>
+                              Target weight ({d.unit})
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                required
+                                name="targetWeight"
+                                defaultValue={goal.weight}
+                              />
+                            </label>
+                            <label>
+                              Sets
+                              <input
+                                type="number"
+                                required
+                                min="1"
+                                name="targetSets"
+                                defaultValue={goal.sets}
+                              />
+                            </label>
+                            <label>
+                              Reps per set
+                              <input
+                                type="number"
+                                required
+                                min="1"
+                                name="targetReps"
+                                defaultValue={goal.reps}
+                              />
+                            </label>
+                            <label>
+                              Weight step ({d.unit})
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                name="step"
+                                defaultValue={goal.step}
+                              />
+                            </label>
+                            <Button>Save target</Button>
+                          </form>
+                        </details>
+                      )}
+                      {list.map(([w, r], i) => (
+                        <div className="line" key={i}>
+                          Set {i + 1}
+                          <strong>
+                            {w} {d.unit} × {r}
+                          </strong>
+                          {!z.done && (
+                            <button
+                              aria-label="Remove set"
+                              onClick={() =>
+                                patch({
+                                  sets: {
+                                    ...z.sets,
+                                    [m]: list.filter((_, j) => i !== j),
+                                  },
+                                })
+                              }
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                      {z.done ? (
+                        <p>{z.notes[m]}</p>
+                      ) : (
+                        <>
+                          <form
+                            className="set"
+                            key={m + s + JSON.stringify(goal) + list.length}
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const f = new FormData(e.currentTarget);
+                              const weight = Number(f.get("weight"));
+                              const reps = Number(f.get("reps"));
+                              const firstTarget =
+                                !previous && !saved && !list.length;
+                              patch({
+                                targets: {
+                                  ...z.targets,
+                                  [m]: firstTarget
+                                    ? { ...goal, weight, reps }
+                                    : goal,
+                                },
+                                sets: {
+                                  ...z.sets,
+                                  [m]: [...list, [weight, reps]],
+                                },
+                                until: Date.now() + rest * 1000,
+                              });
+                            }}
+                          >
+                            <input
+                              name="weight"
+                              placeholder={d.unit}
+                              type="number"
+                              min="0"
+                              step="any"
+                              required
+                              defaultValue={goal.weight}
+                            />
+                            <input
+                              name="reps"
+                              placeholder="Reps"
+                              type="number"
+                              min="1"
+                              required
+                              defaultValue={goal.reps}
+                            />
+                            <Button>Log set</Button>
+                          </form>
+                          <input
+                            placeholder="Exercise notes"
+                            key={m + s}
+                            defaultValue={z.notes[m]}
+                            onBlur={(e) => {
+                              if (e.target.value !== (z.notes[m] || ""))
+                                patch({
+                                  notes: { ...z.notes, [m]: e.target.value },
+                                });
+                            }}
+                          />
+                        </>
                       )}
                     </div>
-                  ))}
-                  {z.done ? (
-                    <p>{z.notes[m]}</p>
-                  ) : (
-                    <>
-                      <form
-                        className="set"
-                        key={m + s + JSON.stringify(goal) + list.length}
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          const f = new FormData(e.currentTarget);
-                          const weight = Number(f.get("weight"));
-                          const reps = Number(f.get("reps"));
-                          const firstTarget =
-                            !previous && !saved && !list.length;
-                          patch({
-                            targets: {
-                              ...z.targets,
-                              [m]: firstTarget
-                                ? { ...goal, weight, reps }
-                                : goal,
-                            },
-                            sets: {
-                              ...z.sets,
-                              [m]: [...list, [weight, reps]],
-                            },
-                            until: Date.now() + rest * 1000,
-                          });
-                        }}
-                      >
-                        <input
-                          name="weight"
-                          placeholder={d.unit}
-                          type="number"
-                          min="0"
-                          step="any"
-                          required
-                          defaultValue={goal.weight}
-                        />
-                        <input
-                          name="reps"
-                          placeholder="Reps"
-                          type="number"
-                          min="1"
-                          required
-                          defaultValue={goal.reps}
-                        />
-                        <Button>Log set</Button>
-                      </form>
-                      <input
-                        placeholder="Exercise notes"
-                        key={m + s}
-                        defaultValue={z.notes[m]}
-                        onBlur={(e) => {
-                          if (e.target.value !== (z.notes[m] || ""))
-                            patch({
-                              notes: { ...z.notes, [m]: e.target.value },
-                            });
-                        }}
-                      />
-                    </>
-                  )}
-                </div>
-              );
-            })}
-            {!z.done && (
-              <div className="row">
-                <select value={extra} onChange={(e) => add(e.target.value)}>
-                  {exercises.map((m) => (
-                    <option key={m}>{m}</option>
-                  ))}
-                </select>
-                <button
-                  disabled={z.moves.includes(extra)}
-                  onClick={() => patch({ moves: [...z.moves, extra] })}
+                  );
+                })}
+                {!z.done && (
+                  <div className="row">
+                    <select
+                      aria-label="Exercise to add"
+                      value={extra}
+                      onChange={(e) => add(e.target.value)}
+                    >
+                      {exercises.map((m) => (
+                        <option key={m}>{m}</option>
+                      ))}
+                    </select>
+                    <button
+                      disabled={z.moves.includes(extra)}
+                      onClick={() => patch({ moves: [...z.moves, extra] })}
+                    >
+                      Add exercise
+                    </button>
+                  </div>
+                )}
+                <Button
+                  disabled={!Object.values(z.sets).flat().length}
+                  onClick={() => patch({ done: !z.done, until: 0 })}
                 >
-                  Add exercise
-                </button>
-              </div>
+                  {z.done ? "Reopen workout" : "Finish workout"}
+                </Button>
+              </>
             )}
-            <Button
-              disabled={!Object.values(z.sets).flat().length}
-              onClick={() => patch({ done: !z.done, until: 0 })}
-            >
-              {z.done ? "Reopen workout" : "Finish workout"}
-            </Button>
           </>
         )}
       </section>
+      <MuscleMap workout={z} resting={resting || (!z && !split.moves.length)} />
       <div className="dashboard">
         <section className="card stack">
           <h3>

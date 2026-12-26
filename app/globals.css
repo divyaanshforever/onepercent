@@ -1801,3 +1801,12 @@ main > header > div:first-child {
   .target-row {font-size:13px;grid-template-columns:1.35fr .78fr 1fr}
   .coach .row {flex-wrap:wrap}
 }
+
+.muscle-map { grid-column: 1 / -1; }
+.anatomy { display:flex; align-items:center; justify-content:center; gap:clamp(12px,4vw,48px); }
+.anatomy svg { width:min(50%,290px); height:auto; }
+.muscle-list { flex:1; max-width:320px; }
+.muscle-list div { display:flex; align-items:center; gap:7px; font-size:13px; padding:6px 0; border-bottom:1px solid var(--line); }
+.muscle-list b { margin-left:auto; font-variant-numeric:tabular-nums; }
+.muscle-list i { width:10px;height:10px;border-radius:3px; }
+@media(max-width:490px){.anatomy{flex-direction:column}.anatomy svg{width:88%}.muscle-list{width:100%}}
