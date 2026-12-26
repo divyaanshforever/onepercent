@@ -257,10 +257,11 @@ export function weekly(d: Data, t: string) {
       ? all.filter(([day]) => day < start && day >= shift(start, -45)).slice(-1)
       : prior.slice(-1);
   const mean = (v: typeof all) => v.reduce((x, y) => x + y[1], 0) / v.length;
+  // Compare the centers of the sampled dates, including sparse daily logs.
+  const meanDate = (v: typeof all) =>
+    v.reduce((sum, [date]) => sum + Date.parse(date), 0) / v.length;
   const span =
-    a.length && b.length
-      ? (Date.parse(b[0][0]) - Date.parse(a[0][0])) / 86400000
-      : 0;
+    a.length && b.length ? (meanDate(b) - meanDate(a)) / 86400000 : 0;
   const comparable = daily
     ? a.length >= 4 && b.length >= 4
     : monthly
@@ -268,7 +269,9 @@ export function weekly(d: Data, t: string) {
       : span >= 5 && span <= 10;
   const delta = comparable ? mean(b) - mean(a) : null;
   const trend =
-    delta === null ? undefined : (delta / mean(a)) * (daily ? 1 : 7 / span);
+    delta === null
+      ? undefined
+      : Number(((delta / mean(a)) * (7 / span)).toFixed(12));
   return {
     start,
     end,
