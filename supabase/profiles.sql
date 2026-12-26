@@ -136,7 +136,7 @@ begin
    or new.body#>'{nutrition,eligible}' is distinct from 'true'::jsonb
    then raise exception 'Tracking only';end if;
  local_day:=(now() at time zone p.zone)::date;
- if not (new.body->'coachHistory' @> coalesce(prev->'coachHistory','{}')) then raise exception 'Keep accepted history';end if;
+ if not (coalesce(new.body->'coachHistory','{}') @> coalesce(prev->'coachHistory','{}')) then raise exception 'Keep accepted history';end if;
  for k,item in select key,value from jsonb_each(new.body->'coachHistory') loop
   if (prev->'coachHistory'->k) is not null then continue;end if;
   if item->>'version' is distinct from 'DRI-2023.v1' or item->'targets' is distinct from new.body#>'{goals,-1,targets}'
@@ -144,7 +144,7 @@ begin
   if length(k)=10 then
    if p.stage<2 or k<>(local_day-extract(isodow from local_day)::int)::text or exists(
     select from generate_series(0,6) i where
-     prev->'finished'->((k::date-i)::text) is null or
+     prev->'finished'->((k::date-i)::text)->'revision' is distinct from coalesce(prev->'mealRevision'->((k::date-i)::text), '0'::jsonb) or
      coalesce(jsonb_array_length(prev->'meals'->((k::date-i)::text)),0)=0
    ) then raise exception 'Review unavailable';end if;
   end if;

@@ -152,6 +152,7 @@ export function estimate(
 ) {
   const base = maintenance(age, p, w, h);
   if (
+    (trend !== undefined && !Number.isFinite(trend)) ||
     age < 20 ||
     !base ||
     !["Build muscle", "Lean down", "Gain weight", "Maintain weight"].includes(
@@ -224,6 +225,8 @@ export function weekly(d: Data, t: string) {
       d.meals[day]?.length &&
       d.meals[day].every(
         (x) =>
+          Number.isFinite(x.qty) &&
+          x.qty > 0 &&
           x.mac.length === 5 &&
           x.mac.every((v) => v !== null && Number.isFinite(v) && v >= 0),
       ),
@@ -241,9 +244,12 @@ export function weekly(d: Data, t: string) {
   const activeTarget = d.goals.at(-1)?.targets[0];
   const aligned =
     !!averageIntake &&
-    (!activeTarget || Math.abs(averageIntake / activeTarget - 1) <= 0.15);
+    (!activeTarget ||
+      Math.abs(averageIntake - activeTarget) * 100 <= activeTarget * 15);
   const all = Object.entries(d.weights)
-    .filter(([day]) => day <= end)
+    .filter(
+      ([day, weight]) => day <= end && Number.isFinite(weight) && weight > 0,
+    )
     .sort();
   const inWeek = all.filter(([day]) => day >= start),
     prior = all.filter(([day]) => day < start && day >= shift(start, -7));
