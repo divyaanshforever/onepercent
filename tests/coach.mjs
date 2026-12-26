@@ -145,6 +145,19 @@ test("migration rollback, isolation, consent, summaries, invitations and birthda
       `reset role;update op_private.profiles set stage=1 where id='${a}'`,
     );
     await user(a);
+    assert.equal((await call("info")).stage, 0);
+    const beta = { nutritionBeta: 1 };
+    assert.equal((await call("info", beta)).stage, 1);
+    assert.equal(await call("ai", { ...beta, kind: "week" }), false);
+    for (const age of [19, 101, 20]) {
+      await pg.exec(
+        `reset role;update op_private.profiles set dob=current_date-interval '${age} years' where id='${a}'`,
+      );
+      await user(a);
+      assert.equal((await call("info", beta)).stage, age === 20 ? 1 : 0);
+      if (age !== 20)
+        await assert.rejects(() => saveTargets(history), /Tracking only/);
+    }
     assert.equal((await saveTargets(history)).rows[0].revision, 5);
     await assert.rejects(
       () => saveTargets({ ...history, [today]: entry }),
@@ -294,7 +307,7 @@ test("Stage 1 rejects incomplete profiles and unsupported goals", () => {
     { pace: "invalid" },
   ]) {
     assert.equal(
-      estimate(18, { ...p, ...patch }, 65, 160, "Build muscle"),
+      estimate(25, { ...p, ...patch }, 65, 160, "Build muscle"),
       undefined,
     );
   }
@@ -350,7 +363,7 @@ test("Stage 1 macro budgets, age bands, calorie bounds and goal adjustments", ()
                         Math.min(300, base / (pace === "moderate" ? 10 : 20))),
                 );
                 const valid =
-                  age >= 18 &&
+                  age >= 20 &&
                   age <= 100 &&
                   bmiIndex >= (dir === -1 ? 25 : 18.5) &&
                   bmiIndex < 40 &&
@@ -396,5 +409,5 @@ test("Stage 1 macro budgets, age bands, calorie bounds and goal adjustments", ()
                         : 21,
                 );
               }
-  assert.equal(accepted, 9499);
+  assert.equal(accepted, 7163);
 });

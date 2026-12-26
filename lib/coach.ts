@@ -152,6 +152,7 @@ export function estimate(
 ) {
   const base = maintenance(age, p, w, h);
   if (
+    age < 20 ||
     !base ||
     !["Build muscle", "Lean down", "Gain weight", "Maintain weight"].includes(
       kind,

@@ -65,6 +65,12 @@ begin
  select * into p from op_private.profiles where id=coalesce((args->>'id')::uuid,me.id) for update;
  if p.id is null then raise exception 'Profile unavailable';end if;
  a:=op_private.age_now(p);
+ -- Stage 1 cohort membership alone never grants estimates. Older clients
+ -- stay in tracking mode until they load the restricted beta UI.
+ if a is null or a not between 20 and 100 or p.dependent
+   or (p.stage=1 and (args->>'nutritionBeta') is distinct from '1') then
+   p.stage:=0;
+ end if;
  if p.guardian=u and me.family and a between 13 and 17 then
   if action='scan' then update op_private.profiles set scan=(args->>'enabled')::boolean where id=p.id; return 'true';end if;
   if action='invite' and p.subject is null then
@@ -96,7 +102,7 @@ begin
  end if;
  if action='ai' then
   if a is null or a<13 or (a<18 and not (p.scan and coalesce(args->>'kind','')='meal' and coalesce(args->>'consent','')='true')) then return 'false';end if;
-  return to_jsonb(coalesce((a>=18 or (a>=13 and p.scan and args->>'kind'='meal' and args->>'consent'='true')) and (args->>'kind' in ('meal','split') or (p.stage>=1 and args->>'kind' in ('goal','week'))) and public.use_ai(),false));
+  return to_jsonb(coalesce((a>=18 or (a>=13 and p.scan and args->>'kind'='meal' and args->>'consent'='true')) and (args->>'kind' in ('meal','split') or (p.stage>=2 and args->>'kind' in ('goal','week'))) and public.use_ai(),false));
  end if;
  if p.dependent and action='read' then
   select jsonb_build_object('body',body,'revision',revision) into result from op_private.child_journals where id=p.id;return result;
@@ -126,8 +132,8 @@ begin
  if tg_table_name='journals' then pid:=new.owner;else pid:=new.id;end if;
  if coalesce(new.body->'coachHistory','{}')=coalesce(prev->'coachHistory','{}') then return new;end if;
  select * into p from op_private.profiles where id=pid;
- if p.subject is distinct from auth.uid() or p.dob is null or op_private.age_now(p)<18 or p.stage<1
-   or new.body#>>'{nutrition,eligible}' is distinct from 'true'
+ if p.subject is distinct from auth.uid() or p.dob is null or op_private.age_now(p) not between 20 and 100 or p.dependent or p.stage<1
+   or new.body#>'{nutrition,eligible}' is distinct from 'true'::jsonb
    then raise exception 'Tracking only';end if;
  local_day:=(now() at time zone p.zone)::date;
  if not (new.body->'coachHistory' @> coalesce(prev->'coachHistory','{}')) then raise exception 'Keep accepted history';end if;

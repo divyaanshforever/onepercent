@@ -14,7 +14,8 @@ const origin = "https://forma.test",
     id: "00000000-0000-4000-8000-000000000001",
     email: "nutrition-test@example.invalid",
   };
-let stage = 1;
+let stage = 1,
+  dob = "2000-01-01";
 let body = fresh("UTC"),
   revision = 1,
   failScan = true,
@@ -49,7 +50,12 @@ try {
     const json = (json, status = 200) => r.fulfill({ json, status });
     if (url.host === host) {
       if (path.endsWith("/op_profile"))
-        return json({ id: user.id, dob: "2000-01-01", role: "self", stage });
+        return json({
+          id: user.id,
+          dob,
+          role: "self",
+          stage: req.postDataJSON().args.nutritionBeta === 1 ? stage : 0,
+        });
       if (path.endsWith("/allow_member")) return json(true);
       if (path.endsWith("/user")) return json(user);
       if (path.includes("/storage/v1/object/")) {
@@ -144,6 +150,8 @@ try {
   await field("since").fill("2027-01-31");
   await click("Save profile");
   await p.getByText("Estimated maintenance").waitFor();
+  await p.getByText(/Experimental estimates/).waitFor();
+  assert.equal(await p.getByText(/Ask Groq/).count(), 0);
   await click("Keep current targets");
   assert.equal(body.goals.at(-1).targets[0], 0);
   await click("Calculate my nutrition");
@@ -155,9 +163,17 @@ try {
   await click("Accept targets");
   await p.getByText(/Updated targets from/).waitFor();
   assert.deepEqual(body.goals.at(-1).targets, shown);
+  dob = "2007-03-01";
+  await p.reload();
+  await p.getByText(/Estimates require age/).waitFor();
+  assert.equal(await p.getByText("Calculate my nutrition").count(), 0);
+  dob = "2007-02-28";
+  await p.reload();
+  await p.getByText("Calculate my nutrition").waitFor();
+  dob = "2000-01-01";
   stage = 0;
   await p.reload();
-  await p.getByText(/awaiting validation/).waitFor();
+  await p.getByText(/estimates are off/).waitFor();
   assert.equal(await p.getByText("Calculate my nutrition").count(), 0);
   stage = 2;
   await p.reload();
