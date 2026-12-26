@@ -1,0 +1,5 @@
+{
+ "name":"forma-fitness","main":"worker/index.ts","compatibility_date":"2026-02-01",
+ "assets":{"directory":"./out","binding":"ASSETS","run_worker_first":["/api/*"]},
+ "ai":{"binding":"AI"}
+}

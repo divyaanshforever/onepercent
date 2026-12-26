@@ -1,0 +1,46 @@
+name: CI
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - name: Test the local demo
+        run: |
+          npm run dev -- --hostname 127.0.0.1 --port 3210 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl -fsS --retry 20 --retry-delay 2 --retry-connrefused http://127.0.0.1:3210/ -o /dev/null
+          npm run test:browser
+          npm run test:experience
+      - name: Build and test with simulated services
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://onepercent.invalid
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+        run: |
+          npm run build
+          node tests/production.mjs
+          node tests/nutrition.mjs
+          npm run test:bundle

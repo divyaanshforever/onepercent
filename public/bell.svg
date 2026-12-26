@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-120 -90 240 180">
+<defs>
+<linearGradient id="body" x2="0" y2="1"><stop stop-color="#163484"/><stop offset=".15" stop-color="#659fff"/><stop offset=".35" stop-color="#295ec8"/><stop offset=".65" stop-color="#123c9c"/><stop offset=".95" stop-color="#091f56"/><stop offset="1" stop-color="#477ad2"/></linearGradient>
+<linearGradient id="metal" x2="0" y2="1"><stop stop-color="#8199cf"/><stop offset=".26" stop-color="white"/><stop offset=".48" stop-color="#9baaca"/><stop offset=".8" stop-color="#3d5076"/><stop offset="1" stop-color="#94b4f0"/></linearGradient>
+<linearGradient id="end" x2="1" y2="1"><stop stop-color="#416bcc"/><stop offset="1" stop-color="#0b2464"/></linearGradient>
+<g id="plate"><path d="M0-45H20A27 45 0 0 1 20 45H0Z" fill="url(#body)"/><ellipse rx="27" ry="45" fill="url(#end)" stroke="#91baff"/><ellipse rx="21" ry="37" fill="none" stroke="#061439"/><ellipse rx="19" ry="35" fill="none" stroke="#517ce7"/></g>
+<filter id="blur" x="-50%" width="200%" y="-300%" height="700%"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>
+<ellipse cy="64" rx="75" ry="7" filter="url(#blur)" fill="#1a3673" opacity=".25"/>
+<g transform="rotate(-26)">
+<use href="#plate" transform="translate(73) scale(.82)"/><use href="#plate" x="46"/>
+<rect x="-55" y="-11" width="106" height="22" rx="7" fill="url(#metal)"/>
+<path d="M-35 -9H29" stroke-width="18" stroke-dasharray="1 2" stroke="#263e6c" opacity=".25" transform="translate(0 9)"/>
+<use href="#plate" x="-68"/><use href="#plate" transform="translate(-86) scale(.8)"/>
+<ellipse cx="-86" rx="9" ry="15" fill="url(#metal)"/><ellipse cx="-89" rx="7" ry="12" fill="#274887"/>
+</g></svg>

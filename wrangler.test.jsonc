@@ -1,0 +1,8 @@
+{
+  "name": "onepercent-test",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-02-01",
+  "ai": {"binding":"AI","remote":true},
+  "workers_dev":false,
+  "preview_urls":false
+}

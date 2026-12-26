@@ -1,0 +1,17 @@
+node_modules
+.next
+out
+.wrangler
+.env*
+.dev.vars*
+*.tsbuildinfo
+test-results
+public/pdf.worker.min.mjs
+!.env.example
+.DS_Store
+next-env.d.ts
+*.log
+coverage/
+playwright-report/
+*.pem
+*.key

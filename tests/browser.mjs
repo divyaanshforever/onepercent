@@ -1,0 +1,115 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+const browser = await chromium.launch();
+try {
+  const p = await browser.newPage({ viewport: { width: 1360, height: 940 } });
+  p.setDefaultTimeout(12000);
+  await p.clock.setFixedTime(new Date("2026-12-25T12:00:00Z"));
+  await p.emulateMedia({ colorScheme: "light" });
+  const errors = [];
+  p.on("pageerror", (e) => {
+    console.log(e.message);
+    errors.push(e);
+  });
+  p.on("console", (m) => {
+    if (m.type() === "error") console.log(m.text().slice(0, 200));
+  });
+  await p.goto("http://127.0.0.1:" + (Number(process.env.DEMO_PORT) || 3210));
+  const btn = (name) => p.getByRole("button", { name, exact: true }).first();
+  const click = async (name) => btn(name).click();
+  const field = (name) => p.locator('[name="' + name + '"]').first();
+  await p.waitForTimeout(1800);
+  await p.screenshot({ path: "/tmp/forma.png" });
+  assert.match(await p.title(), /^OnePercent/);
+  await click("Dark mode");
+  await p.reload();
+  await btn("Light mode").waitFor();
+  assert.equal(await p.locator("html").getAttribute("data-theme"), "dark");
+  await p.waitForTimeout(1100);
+  await p.screenshot({ path: "/tmp/onepercent-dark.png", fullPage: true });
+  await p.setViewportSize({ width: 375, height: 812 });
+  await p.locator(".mobile .theme-toggle").click();
+  assert.equal(await p.locator("html").getAttribute("data-theme"), "light");
+  await p.setViewportSize({ width: 1360, height: 940 });
+  await click("Log weight");
+  await field("weight").fill("75.6");
+  await click("Save");
+  await p.reload();
+  await p.getByText("75.6", { exact: false }).first().waitFor();
+  await click("Log meal");
+  await field("name").fill("Five eggs");
+  await field("Calories").fill("350");
+  await click("Save");
+  await click("Nutrition");
+  await p.getByText("Five eggs × 1").click();
+  await field("qty").fill("0.6");
+  await click("Save");
+  await p.getByText("Five eggs × 0.6").waitFor();
+  await click("Overview");
+  await click("Start workout");
+  await click("Log set");
+  await p.reload();
+  await click("Workouts");
+  await p.getByText("Set 1").first().waitFor();
+  await click("Finish workout");
+  await click("Weekly split");
+  await click("Save weekly split");
+  await click("Monthly review");
+  await p.getByText("Daily completion").waitFor();
+  await click("Overview");
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.waitForTimeout(1100);
+  await p.screenshot({ path: "/tmp/forma-mobile.png", fullPage: true });
+  for (const name of ["Food", "Train", "Review", "Home"]) {
+    await click(name);
+    await p.waitForTimeout(400);
+    assert(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      name,
+    );
+  }
+  await click("Open menu");
+  await click("Settings");
+  p.once("dialog", (d) => d.accept());
+  await click("Start fresh");
+  await field("name").fill("Taylor");
+  await field("weight").fill("62");
+  await field("target").fill("65");
+  await click("Save");
+  await p.getByText("Hello, Taylor").waitFor();
+  await click("Food");
+  await click("Add item");
+  await field("name").fill("Eggs");
+  await field("qty").fill("5");
+  await field("Calories").fill("70");
+  await click("Save");
+  await p.locator("button.task").filter({ hasText: "Eggs" }).click();
+  await p.getByText("Eggs × 5").click();
+  await field("qty").fill("3");
+  await click("Save");
+  await p.getByText("Eggs × 3").waitFor();
+  await p.getByText("210 kcal", { exact: false }).first().waitFor();
+  await p.locator("button.task").filter({ hasText: "Eggs" }).click();
+  await p.getByText("No meals logged for this day.").waitFor();
+  await click("Train");
+  await click("Weekly split");
+  await p.getByPlaceholder("Find exercise or muscle group").fill("squat");
+  await p
+    .locator(".library")
+    .getByText("Back squat", { exact: false })
+    .first()
+    .click();
+  await click("Save weekly split");
+  await click("Weekly split");
+  await p
+    .getByRole("dialog")
+    .getByText("Back squat", { exact: true })
+    .waitFor();
+  await click("Close");
+  assert.equal(errors.length, 0);
+  console.log("Browser tests passed");
+} finally {
+  await browser.close();
+}
