@@ -4,6 +4,9 @@ import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import {
   sample,
+  nextLift,
+  exercises,
+  library,
   today,
   due,
   score,
@@ -166,4 +169,73 @@ test("photo cleanup waits for the last reference across entries and days", () =>
     n = { id: "two", photo: "a.jpg" };
   assert.deepEqual(unusedPhotos([m, n], { tomorrow: [n] }), []);
   assert.deepEqual(unusedPhotos([m, n], { today: [] }), ["a.jpg"]);
+});
+
+test("Every selectable exercise has a muscle-specific tier and secondary muscles", async () => {
+  const { lifts } = await import("../lib/lifts.ts");
+  assert.equal(exercises.length, new Set(exercises).size);
+  assert.ok(exercises.length >= 80);
+  for (const name of exercises) {
+    const { primary, secondary, group, tier } = lifts[name];
+    assert.ok(primary && secondary && library[group].includes(name));
+    assert.match(tier, /^[SAB]$/);
+  }
+});
+test("Two consecutive completed sessions meeting the same target prompt an increase", () => {
+  const move = "Barbell bench press",
+    goal = { weight: 40, reps: 8, sets: 3, step: 2.5 };
+  const workout = (reps) => ({
+    done: true,
+    moves: [move],
+    targets: { [move]: goal },
+    sets: { [move]: reps.map((r) => [40, r]) },
+  });
+  const sessions = {
+    "2026-01-01": workout([8, 8, 8]),
+    "2026-01-02": { done: true, moves: ["Leg press"], sets: {} },
+    "2026-01-04": workout([8, 8, 8]),
+  };
+  const next = () => nextLift(sessions, "2026-01-05", move);
+  assert.ok(next().increase);
+  assert.equal(next().base.step, 2.5);
+  sessions["2026-01-04"] = workout([8, 8, 7]);
+  assert.equal(next().increase, false);
+  sessions["2026-01-04"] = workout([8, 8, 8]);
+  sessions["2026-01-04"].done = false;
+  assert.equal(next().increase, false);
+  delete sessions["2026-01-01"].targets;
+  assert.equal(next().base.weight, 40);
+});
+test("Rest applies to one date and muscle scores count logged sets only", async () => {
+  const { engagement } = await import("../lib/engagement.ts");
+  const d = sample("UTC"),
+    day = today("UTC");
+  const split = d.plans.at(-1).split[date(day).getDay()];
+  split.moves = ["Barbell bench press", "Hack squat"];
+  d.restDays = { [day]: true };
+  assert.equal(
+    due(d, day).some((t) => t.id === "workout"),
+    false,
+  );
+  assert.equal(
+    due(d, shift(day, 7)).some((t) => t.id === "workout"),
+    true,
+  );
+  const sets = {
+    "Barbell bench press": [
+      [40, 8],
+      [40, 8],
+    ],
+  };
+  assert.deepEqual(engagement({ ...split, sets }), {
+    Chest: 2,
+    "Front delts": 1,
+    Triceps: 1,
+  });
+  for (const move of exercises)
+    assert.ok(
+      !(
+        "undefined" in engagement({ moves: [move], sets: { [move]: [[0, 8]] } })
+      ),
+    );
 });

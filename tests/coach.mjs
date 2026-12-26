@@ -163,6 +163,30 @@ test("migration rollback, isolation, consent, summaries, invitations and birthda
       () => saveTargets({ ...history, [today]: entry }),
       /Review unavailable/,
     );
+    await assert.rejects(() => saveTargets(undefined), /Keep accepted history/);
+    await pg.exec(
+      `reset role;update op_private.profiles set stage=2 where id='${a}'`,
+    );
+    await user(a);
+    const sunday = await one(
+      "select (current_date-extract(isodow from current_date)::int)::text",
+    );
+    const days = Array.from({ length: 7 }, (_, i) => shift(sunday, -i));
+    const evidence = {
+      meals: Object.fromEntries(
+        days.map((day) => [day, [{ qty: 1, mac: [2200, 100, 280, 70, 30] }]]),
+      ),
+      finished: Object.fromEntries(days.map((day) => [day, { revision: 0 }])),
+      mealRevision: { [sunday]: 1 },
+    };
+    await pg.query(
+      "update journals set revision=revision+1,body=body || $1::jsonb",
+      [JSON.stringify(evidence)],
+    );
+    await assert.rejects(
+      () => saveTargets({ ...history, [sunday]: entry }),
+      /Review unavailable/,
+    );
     await pg.exec(
       `reset role;update op_private.profiles set stage=0 where id='${a}'`,
     );
@@ -410,4 +434,67 @@ test("Stage 1 macro budgets, age bands, calorie bounds and goal adjustments", ()
                 );
               }
   assert.equal(accepted, 7163);
+});
+
+test("Daily averages use elapsed time and a new week requires fresh evidence", () => {
+  const d = fresh("UTC"),
+    t = "2027-03-01";
+  d.plans[0].since = d.goals[0].since = "2026-12-01";
+  d.plans[0].cadence = "Daily";
+  d.goals[0].targets[0] = 2000;
+  d.weights = {};
+  d.finished = {};
+  for (let i = 1; i <= 7; i++) {
+    const day = shift(t, -i);
+    d.meals[day] = [{ qty: 1, mac: [2000, 100, 240, 70, 32] }];
+    d.finished[day] = { revision: 0 };
+  }
+  // Thu–Sun followed by Mon–Thu. The two means are four days apart.
+  for (let i = 0; i < 4; i++) {
+    d.weights[shift(t, -8 - i)] = 70;
+    d.weights[shift(t, -4 - i)] = 70.2;
+  }
+  const r = weekly(d, t);
+  assert.ok(r.ready);
+  assert.ok(Math.abs(r.trend - 0.005) < 1e-10);
+  assert.equal(weekly(d, shift(t, 7)).ready, false);
+  d.coachHistory = { [r.end]: {} };
+  assert.equal(weekly(d, t).ready, false);
+  d.coachHistory = {};
+  d.mealRevision = { [r.end]: 1 };
+  assert.equal(weekly(d, t).ready, false);
+});
+
+test("weekly changes respect trend thresholds, direction and calorie cap", () => {
+  const p = { eligible: true, activity: 1, sex: "M", pace: "gradual" };
+  for (const [kind, dir] of [
+    ["Build muscle", 1],
+    ["Lean down", -1],
+  ]) {
+    const base = maintenance(25, p, 65, 160);
+    for (const [trend, correction] of [
+      [0, 50],
+      [0.001, 0],
+      [0.005, 0],
+      [0.005001, -50],
+      [0.01, -50],
+      [-0.008, 0],
+    ]) {
+      const r = estimate(25, p, 65, 160, kind, trend * dir);
+      assert.equal(
+        r.targets[0],
+        Math.round(base + dir * (base * 0.05 + correction)),
+      );
+      assert.ok(
+        Math.abs(
+          r.targets[0] - r.targets[1] * 4 - r.targets[2] * 4 - r.targets[3] * 9,
+        ) <= 2,
+      );
+    }
+    for (const trend of [0.010001, -0.010001, NaN, Infinity])
+      assert.equal(estimate(25, p, 65, 160, kind, trend), undefined);
+  }
+  const high = { ...p, activity: 3, pace: "moderate" };
+  const capped = estimate(25, high, 85, 180, "Gain weight", 0);
+  assert.equal(capped.targets[0] - capped.base, 300);
 });
