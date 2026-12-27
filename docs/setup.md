@@ -31,7 +31,7 @@ npx wrangler secret put GROQ_API_KEY
 
 Each account has one versioned JSON journal row protected by PostgreSQL row-level security. This keeps multi-item saves atomic for a small pilot. Concurrent writes use a revision check. A stale save asks the user to reload instead of overwriting a newer journal. Photos are separate private objects. A larger rollout should split histories across indexed rows before journals grow large.
 
-Weekly estimates run locally. Sending a goal and activity context for Groq habit tips requires a click. The Worker caps analysis at 20 requests per account per UTC day. Provider limits can be lower and are shared by the group. There is no paid fallback. Scanned PDFs may use one request per page. Provider integration requires the deployed Worker. Uploads for analysis reach the provider even when the photo is not saved. Nutrition values are estimates. Blank fields are unknown and excluded from totals. Compare suspected duplicates with existing servings during review.
+Weekly estimates run locally. Sending a goal and activity context for Groq habit tips requires a click. The Worker caps analysis at 20 successful requests per profile per local day with at most 25 attempts, including failures. Stage 2 reserves one daily and one weekly slot until generated. A cached weekly review frees the weekly slot on later days. Provider limits can be lower and are shared by the group. There is no paid fallback. Scanned PDFs may use one request per page. Provider integration requires a Worker with AI and QUOTA bindings. Uploads for analysis reach the provider even when the photo is not saved. Nutrition values are estimates. Blank fields are unknown and excluded from totals. Compare suspected duplicates with existing servings during review.
 
 ## Checks
 
@@ -54,3 +54,17 @@ After building with the production settings, run `node tests/nutrition.mjs` with
 - For the signed-out live smoke test, set `ONEPERCENT_LIVE_ORIGIN` and the public Supabase settings in the ignored `.env.production.local` file. Run `FORMA_LIVE=1 node tests/production.mjs` only against an instance you manage.
 - The isolated test scripts expect `OP_TEST_PROJECT_REF` in `.env.staging.local`. It must match the dedicated test URL. Keep the synthetic account passwords in the ignored `.env.op-fixture` file. See the [pilot checklist](../PHASE-3.5.md).
 - CI uses a reserved `.invalid` host and intercepted responses for connected screens. The workflow has read-only repository access and does not publish builds.
+
+### Phase 5.1 integration checks
+
+Use the isolated project and synthetic account only. Populate the ignored `.dev.vars.optest` with the test Worker settings (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `GROQ_API_KEY`). The two Supabase settings must match the project in `.env.staging.local`. The smoke test uses `OP_TEST_PROJECT_REF` and the dedicated adult fixture password in `.env.op-fixture`.
+
+```sh
+npx wrangler dev --config wrangler.test.jsonc --env-file .dev.vars.optest --ip 127.0.0.1 --port 8796
+# From another terminal
+node tests/ai-live.mjs
+```
+
+Use `--imports-only` or `--coach-only` to isolate each service. Restart the local Worker after changing secrets. These checks consume real inference allowance. The test Worker keeps usage state locally.
+
+The SQLite Durable Object migration runs on first deployment. Its counter starts fresh, so schedule the cutover near local midnight. The old database counter is no longer consulted by the Worker. A hold expires after one minute if the Worker exits before settling. Only current daily and weekly responses are cached, with expiry at the next local midnight and Monday respectively. The Worker stores no chat history. Chat and automatic insight requests require explicit consent. The app does not initiate automatic requests yet.

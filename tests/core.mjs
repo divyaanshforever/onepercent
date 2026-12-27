@@ -15,7 +15,7 @@ import {
   total,
   date,
 } from "../lib/model.ts";
-import api from "../worker/index.ts";
+
 test("checklist quantities update one serving and allow another", () => {
   const m = { name: "Eggs", id: "egg", qty: 5, mac: [70, 6, null, 4, null] };
   const a = saveFood([m], { ...m, qty: 3 });
@@ -107,37 +107,6 @@ test("membership, account isolation, file paths and daily AI allowance in Postgr
     await pg.close();
   }
 });
-test("Worker denies anonymous access and routes a simulated meal without calling Groq", async () => {
-  const url = "https://example.org/api/ai",
-    env = {
-      SUPABASE_URL: "https://example.org",
-      SUPABASE_PUBLISHABLE_KEY: "test",
-      AI: { run: async () => ({ response: '{"name":"toast"}' }) },
-    };
-  assert.equal(
-    (await api.fetch(new Request(url, { method: "POST" }), env)).status,
-    401,
-  );
-  const old = global.fetch;
-  try {
-    global.fetch = async (u) => {
-      assert.match(u, /rpc\/op_profile$/);
-      return Response.json(true);
-    };
-    const result = await api.fetch(
-      new Request(url, {
-        method: "POST",
-        headers: { authorization: "Bearer token", "content-length": "40" },
-        body: JSON.stringify({ kind: "meal", text: "toast" }),
-      }),
-      env,
-    );
-    assert.deepEqual(await result.json(), { name: "toast" });
-  } finally {
-    global.fetch = old;
-  }
-});
-
 import { scanFoods, unusedPhotos } from "../lib/model.ts";
 test("mixed scans keep edited eggs, permit overrides and keep unknowns", () => {
   const logged = [{ id: "habit", qty: 3, name: "Eggs", mac: [70, 6, 0, 5, 0] }];

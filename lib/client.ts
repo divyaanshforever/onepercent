@@ -11,7 +11,7 @@ export async function ask(
 ) {
   if (!db)
     throw Error(
-      "AI needs a connected account and deployed Worker. Manual logging is available in preview.",
+      "AI needs a connected account. Manual logging is available in preview.",
     );
   const token = (await db.auth.getSession()).data.session?.access_token;
   const r = await fetch("/api/ai", {
@@ -28,9 +28,20 @@ export async function ask(
       consent,
     }),
   });
-  const v = await r.json();
-  if (!r.ok) throw Error(v.error);
-  return v;
+  if (!r.ok) {
+    const errors: Record<number, string> = {
+      400: "Check your text or selected file.",
+      401: "Sign in to use AI.",
+      403: "Check your profile and AI permissions.",
+      409: "Your insight is being prepared. Try again shortly.",
+      413: "Choose a smaller file.",
+      429: "Daily AI or retry limit reached. Try again tomorrow.",
+    };
+    throw Error(
+      errors[r.status] ?? "AI is unavailable. Try again later or log manually.",
+    );
+  }
+  return r.json();
 }
 export async function jpeg(file: File) {
   const img = await createImageBitmap(file);

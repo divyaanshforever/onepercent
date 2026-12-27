@@ -1680,7 +1680,7 @@ export default function Journal({
                             ? "Manual logging is available. Meal scanning is off."
                             : db && !profile.dob
                               ? "Set up your birth date in Goals to check scan eligibility. Manual logging is always available."
-                              : "Scan a photo or describe your meal with Cloudflare AI. Review estimates before saving."}
+                              : "Scan a photo or describe your meal using an external AI service. Review estimates before saving."}
                         </p>
                       )}
                       {food?.photo && (
@@ -1753,7 +1753,7 @@ export default function Journal({
                                   if (
                                     teen &&
                                     !confirm(
-                                      "Send this meal description and any selected photo to Cloudflare for this scan?",
+                                      "Send this meal description and any selected photo to an external AI service for this scan?",
                                     )
                                   )
                                     return;

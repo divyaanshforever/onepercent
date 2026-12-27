@@ -189,7 +189,7 @@ export function Family({ profile: p }: { profile: Profile }) {
                             act("scan", { id: k.id, enabled: e.target.checked })
                           }
                         />
-                        Allow Cloudflare meal scans with teen confirmation
+                        Allow external AI meal scans with teen confirmation
                       </label>
                       {!k.linked && (
                         <form

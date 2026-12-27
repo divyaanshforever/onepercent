@@ -1,4 +1,6 @@
 {
+ "durable_objects":{"bindings":[{"name":"QUOTA","class_name":"Allowance"}]},
+ "migrations":[{"tag":"allowance-v1","new_sqlite_classes":["Allowance"]}],
   "name": "onepercent-test",
   "main": "worker/index.ts",
   "compatibility_date": "2026-02-01",

@@ -22,7 +22,7 @@ createServer(async (req, res) => {
     res.writeHead(503, { "content-type": "application/json" });
     return res.end(
       JSON.stringify({
-        error: "AI needs a deployed Worker. You can still log manually.",
+        error: "AI is offline in preview. You can still log manually.",
       }),
     );
   }
