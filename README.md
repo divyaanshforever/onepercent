@@ -55,7 +55,8 @@ flowchart LR
   Model -->|Signed-in session| SB["Supabase Auth and PostgreSQL"]
   UI -->|Opt-in photos| Storage["Private Storage"]
   UI -->|Explicit request| Worker["Cloudflare Worker"]
-  Worker -->|Check access and quota| SB
+  Worker -->|Check access| SB
+  Worker -->|Allowance and current insights| DO["Private Durable Object per profile"]
   Worker -->|Meal or workout import| AI["Workers AI"]
   Worker -->|Optional habit tips| Groq["Groq"]
 ```

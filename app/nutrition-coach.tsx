@@ -683,7 +683,7 @@ export function NutritionCoach({
                         })
                       }
                     >
-                      Ask Groq for habit tips using goal and activity
+                      Ask AI for habit tips using goal and activity
                     </button>
                   )}
                   {explanation && <p>{explanation}</p>}

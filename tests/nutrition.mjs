@@ -77,9 +77,16 @@ try {
       }
     }
     if (url.origin !== origin) return r.abort();
+    if (path === "/api/ai" && req.postDataJSON().kind === "goal") {
+      assert.deepEqual(
+        Object.keys(JSON.parse(req.postDataJSON().text)).sort(),
+        ["activity", "goal"],
+      );
+      return json({ text: "Plan a regular training time." });
+    }
     if (path === "/api/ai")
       return failScan
-        ? json({ error: "Scan failed" }, 503)
+        ? json({ error: "Cloudflare scan failed" }, 503)
         : json({
             foods: [
               { name: "Egg", qty: 3, mac: [70, 6, 0, 5, 0] },
@@ -151,7 +158,7 @@ try {
   await click("Save profile");
   await p.getByText("Estimated maintenance").waitFor();
   await p.getByText(/Experimental estimates/).waitFor();
-  assert.equal(await p.getByText(/Ask Groq/).count(), 0);
+  assert.equal(await p.getByText(/Ask AI/).count(), 0);
   await click("Keep current targets");
   assert.equal(body.goals.at(-1).targets[0], 0);
   await click("Calculate my nutrition");
@@ -178,6 +185,9 @@ try {
   stage = 2;
   await p.reload();
   await click("Calculate my nutrition");
+  await click("Ask AI for habit tips using goal and activity");
+  await p.getByText("Plan a regular training time.").waitFor();
+  assert.doesNotMatch(await p.locator("body").innerText(), /groq|cloudflare/i);
   await click("Customize");
   await p.getByLabel("Custom Protein").fill("116");
   await click("Save custom targets");
@@ -214,7 +224,11 @@ try {
     await p.getByAltText("Preview").waitFor();
     await click("Estimate with AI");
     if (failScan) {
-      await p.getByText(/Scan failed/).waitFor();
+      await p.getByText(/AI is unavailable/).waitFor();
+      assert.doesNotMatch(
+        await p.locator("body").innerText(),
+        /groq|cloudflare/i,
+      );
       failScan = false;
       await click("Estimate with AI");
     }

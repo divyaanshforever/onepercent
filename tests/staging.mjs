@@ -136,11 +136,11 @@ async function request(session, kind, consent, image) {
   });
 }
 await call(adult, "scan", { id, enabled: false });
-assert.equal((await request(b.session, "meal", true)).status, 429);
+assert.equal((await request(b.session, "meal", true)).status, 403);
 await call(adult, "scan", { id, enabled: true });
 try {
-  assert.equal((await request(b.session, "meal", false)).status, 429);
-  assert.equal((await request(b.session, "week", true)).status, 429);
+  assert.equal((await request(b.session, "meal", false)).status, 403);
+  assert.equal((await request(b.session, "week", true)).status, 403);
   const r = await request(
     b.session,
     "meal",

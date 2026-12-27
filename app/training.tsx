@@ -83,7 +83,7 @@ export function Planner({
         <summary>Import a routine with AI</summary>
         <div className="stack">
           <p>
-            Cloudflare processes your selected file or text. Remove personal
+            An external AI service processes your selected file or text. Remove personal
             details first. A scan replaces this draft.
           </p>
           <textarea
