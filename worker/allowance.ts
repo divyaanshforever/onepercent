@@ -104,11 +104,15 @@ export function update(
           k !== insight && !cache[k] && !pending.some((h) => h.insight === k),
       ).length
     : 0;
-  if (
-    ledger.used + pending.length + reserved >= 20 ||
-    ledger.used + ledger.failures + pending.length + reserved >= 25
-  )
-    return result(429);
+  const remaining = Math.max(
+    0,
+    Math.min(20, 25 - ledger.failures) -
+      ledger.used -
+      pending.length -
+      reserved,
+  );
+  if (op.reserve === "usage") return result(200, { remaining, reserved });
+  if (!remaining) return result(429);
   const id = crypto.randomUUID();
   holds[id] = { until: now + 60000, insight };
   return result(200, { id });
@@ -133,7 +137,8 @@ export class Allowance {
         zone,
         Date.now(),
       );
-      await store.put("ledger", ledger);
+      if (!("reserve" in op && op.reserve === "usage"))
+        await store.put("ledger", ledger);
       const next = Math.min(...Object.values(ledger.cache).map((v) => v.until));
       if (Number.isFinite(next)) await store.setAlarm(next);
       return Response.json(body, { status });

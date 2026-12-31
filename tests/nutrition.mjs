@@ -14,6 +14,8 @@ const origin = "https://forma.test",
     id: "00000000-0000-4000-8000-000000000001",
     email: "nutrition-test@example.invalid",
   };
+let chatRequests = [],
+  failChat = true;
 let stage = 1,
   dob = "2000-01-01";
 let body = fresh("UTC"),
@@ -77,6 +79,20 @@ try {
       }
     }
     if (url.origin !== origin) return r.abort();
+    if (path === "/api/ai" && req.postDataJSON().kind === "usage")
+      return json({
+        remaining: 18 - Math.max(0, chatRequests.length - 1),
+        reserved: 2,
+      });
+    if (path === "/api/ai" && req.postDataJSON().kind === "chat") {
+      assert.equal(req.postDataJSON().consent, true);
+      chatRequests.push(JSON.parse(req.postDataJSON().text));
+      if (failChat) {
+        failChat = false;
+        return json({ error: "Cloudflare unavailable" }, 503);
+      }
+      return json({ text: "A private coaching response." });
+    }
     if (path === "/api/ai" && req.postDataJSON().kind === "goal") {
       assert.deepEqual(
         Object.keys(JSON.parse(req.postDataJSON().text)).sort(),
@@ -159,6 +175,10 @@ try {
   await p.getByText("Estimated maintenance").waitFor();
   await p.getByText(/Experimental estimates/).waitFor();
   assert.equal(await p.getByText(/Ask AI/).count(), 0);
+  assert.equal(
+    await p.getByRole("button", { name: "AI Coach", exact: true }).count(),
+    0,
+  );
   await click("Keep current targets");
   assert.equal(body.goals.at(-1).targets[0], 0);
   await click("Calculate my nutrition");
@@ -201,6 +221,45 @@ try {
   await click("Calculate my nutrition");
   assert(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  );
+  await click("Open AI Coach");
+  await p.getByText("18 requests left today").waitFor();
+  const message = p.getByLabel("Message AI Coach");
+  await message.fill("My private training question");
+  await click("Send message");
+  await p.getByText(/AI is unavailable/).waitFor();
+  assert.equal(await message.inputValue(), "My private training question");
+  assert.equal(chatRequests[0].journal, undefined);
+  await p.getByLabel("Use my journal").check();
+  await click("Send message");
+  await p.getByText("17 requests left today").waitFor();
+  assert.deepEqual(Object.keys(chatRequests[1].journal), ["Goal", "Training"]);
+  await message.fill("Any other ideas?");
+  await message.press("Enter");
+  await p.getByText("16 requests left today").waitFor();
+  assert.equal(chatRequests[2].recent.length, 1);
+  await p.getByLabel("Use my journal").uncheck();
+  await message.fill("Start over");
+  await click("Send message");
+  await p.getByText("15 requests left today").waitFor();
+  assert.deepEqual(chatRequests[3].recent, []);
+  assert.equal(chatRequests[3].journal, undefined);
+  await click("Home");
+  await click("Open AI Coach");
+  await p.getByText("Start over", { exact: true }).waitFor();
+  assert.equal(
+    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    true,
+  );
+  assert.doesNotMatch(
+    await p.evaluate(() => JSON.stringify([localStorage, sessionStorage])),
+    /private training question|private coaching response/,
+  );
+  await p.reload();
+  await p.getByText("What’s on your mind?").waitFor();
+  assert.equal(await p.getByText("Start over").count(), 0);
+  console.log(
+    "Coach allowance, retry, opt-in context, follow-ups and session clearing passed",
   );
   const egg = {
     id: "eggs",
