@@ -68,3 +68,9 @@ node tests/ai-live.mjs
 Use `--imports-only` or `--coach-only` to isolate each service. Restart the local Worker after changing secrets. These checks consume real inference allowance. The test Worker keeps usage state locally.
 
 The SQLite Durable Object migration runs on first deployment. Its counter starts fresh, so schedule the cutover near local midnight. The old database counter is no longer consulted by the Worker. A hold expires after one minute if the Worker exits before settling. Only current daily and weekly responses are cached, with expiry at the next local midnight and Monday respectively. The Worker stores no chat history. Chat and automatic insight requests require explicit consent. The app does not initiate automatic requests yet.
+
+### Phase 5.2 coach chat
+
+Open `/?view=coach` on a Stage 2 personal profile. The local demo simulates replies and usage. Connected sessions send the question and up to four recent exchanges with each request. The optional **Use my journal** checkbox includes the goal and relevant summaries shown under **Details**. Clearing the checkbox excludes earlier exchanges from future requests. New chat, refresh, sign-out and profile changes clear the in-memory thread. The app does not write messages to the journal or browser storage. External processing still depends on the service's retention settings.
+
+The authenticated usage check shows remaining interactive requests after reservations and retry limits. It does not run inference. Deploy the updated Worker and UI together. Run `npm test` and `node tests/nutrition.mjs` after building to check usage accounting, privacy, retries and navigation.

@@ -144,6 +144,10 @@ test("Worker verifies profile and consent, routes requests and filters provider 
   });
   for (const kind of ["goal", "chat", "daily", "daily", "week", "week"])
     assert.deepEqual(await (await run(kind)).json(), { text: reply });
+  assert.deepEqual(await (await run("usage")).json(), {
+    remaining: 15,
+    reserved: 0,
+  });
   assert.equal(calls, 4);
   assert.equal(ledger.used, 5);
   for (reply of ["Groq", "Cloudflare", ""]) {
@@ -154,6 +158,7 @@ test("Worker verifies profile and consent, routes requests and filters provider 
   assert.equal(ledger.used, 5);
   assert.equal(ledger.failures, 3);
   info.stage = 1;
+  assert.equal((await run("usage")).status, 403);
   assert.equal((await run("week")).status, 403);
   info.role = "teen";
   assert.equal((await run("meal")).status, 403);
@@ -163,4 +168,52 @@ test("Worker verifies profile and consent, routes requests and filters provider 
   assert.equal((await run("meal")).status, 200);
   info.role = "child";
   assert.equal((await run("meal")).status, 403);
+});
+
+import { summary, chatText } from "../lib/chat.ts";
+import { sample, today } from "../lib/model.ts";
+test("chat shares only relevant aggregates and bounded recent turns", () => {
+  const d = sample("UTC"),
+    day = today("UTC");
+  d.name = "private name";
+  d.meals[day] = [
+    {
+      id: "id",
+      name: "private food",
+      qty: 1,
+      photo: "private photo",
+      mac: [300, null],
+    },
+  ];
+  const food = summary(d, day, "Ideas for breakfast?");
+  assert.deepEqual(Object.keys(food), ["Goal", "Nutrition"]);
+  assert.match(food.Nutrition, /protein unknown/);
+  assert.doesNotMatch(JSON.stringify(food), /private/);
+  assert.deepEqual(Object.keys(summary(d, day, "How is my workout routine?")), [
+    "Goal",
+    "Training",
+  ]);
+  const turns = Array.from({ length: 6 }, (_, i) => ({
+    question: "Q" + i,
+    answer: "reply",
+  }));
+  const payload = JSON.parse(chatText("next", turns));
+  assert.equal(payload.journal, undefined);
+  assert.deepEqual(payload.recent, turns.slice(-4));
+  assert.ok(
+    chatText(
+      "next",
+      turns.map((t) => ({ ...t, answer: "\n".repeat(2000) })),
+      food,
+    ).length <= 16000,
+  );
+});
+test("reading the remaining balance does not reserve credits", () => {
+  const a = account();
+  for (let i = 0; i < 30; i++)
+    assert.deepEqual(a.reserve("usage").body, { remaining: 18, reserved: 2 });
+  const hold = a.reserve();
+  assert.equal(a.reserve("usage").body.remaining, 17);
+  a.finish(hold.body.id, false);
+  assert.equal(a.reserve("usage").body.remaining, 18);
 });

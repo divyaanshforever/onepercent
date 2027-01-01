@@ -1,5 +1,6 @@
 "use client";
 import { NutritionCoach, BodyTrend, FinishDay } from "./nutrition-coach";
+import { CoachChat } from "./coach-chat";
 import { Family, Join } from "./family";
 import type { Profile } from "../lib/coach";
 import { useState, useEffect, FormEvent } from "react";
@@ -43,6 +44,7 @@ const sections = [
   "workouts",
   "goals",
   "review",
+  "coach",
 ];
 import { ThemeToggle } from "./theme";
 import { Brand } from "./brand";
@@ -85,6 +87,7 @@ const nav = [
   "Workouts",
   "Goals",
   "Monthly review",
+  "AI Coach",
 ];
 const icons = [
   LayoutDashboard,
@@ -93,6 +96,7 @@ const icons = [
   Dumbbell,
   Target,
   ChartNoAxesCombined,
+  Sparkles,
 ];
 const opts = ["Build muscle", "Lean down", "Gain weight", "Maintain weight"];
 const sum = (a: number) => +a.toFixed(1);
@@ -137,6 +141,11 @@ export default function Journal({
   profile,
   updateProfile,
 }: Props) {
+  const canChat =
+    profile.stage >= 2 &&
+    profile.role === "self" &&
+    !profile.dependent &&
+    (!db || !!profile.dob);
   const [setup, setSetup] = useState(false);
   const goSetup = () => {
     setSetup(true);
@@ -945,6 +954,7 @@ export default function Journal({
           <small className="overline">MY JOURNAL</small>
           <nav>
             {nav.map((n, i) => {
+              if (i === 6 && !canChat) return null;
               const Icon = icons[i];
               return (
                 <button
@@ -1009,6 +1019,15 @@ export default function Journal({
               <Menu />
             </button>
             <Brand />
+            {canChat && (
+              <button
+                className="chat-shortcut"
+                aria-label="Open AI Coach"
+                onClick={() => route(6)}
+              >
+                <Sparkles size={18} />
+              </button>
+            )}
             <ThemeToggle />
             <button
               onClick={() => open(8)}
@@ -1040,9 +1059,14 @@ export default function Journal({
               {page < 4 && dayPicker}
               {page === 4
                 ? action(5, "Edit goal")
-                : page !== 5 && action(7, "Quick log")}
+                : page < 5 && action(7, "Quick log")}
             </div>
           </header>
+          {canChat ? (
+            <CoachChat key={profile.id} data={d} active={page === 6} day={t} />
+          ) : (
+            page === 6 && <p>Coach chat is unavailable for this profile.</p>
+          )}
           <motion.div
             className="stack"
             key={page}
